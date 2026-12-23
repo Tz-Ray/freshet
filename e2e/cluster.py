@@ -120,11 +120,21 @@ class Cluster:
             time.sleep(0.2)
         raise TimeoutError(f"no answer to {path}: {problem}")
 
-    def metric(self, node, name):
-        with urllib.request.urlopen(f"http://127.0.0.1:{self.ports[node][1]}/metrics", timeout=10) as answer:
-            for line in answer.read().decode().splitlines():
-                if line.startswith(name + " "):
-                    return float(line.split()[1])
+    def metric(self, node, name, patience=60):
+        """Reads one number. A node that was just started gets time to open its port."""
+        deadline = time.monotonic() + patience
+        while True:
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{self.ports[node][1]}/metrics", timeout=10) as answer:
+                    text = answer.read().decode()
+                break
+            except OSError:
+                if time.monotonic() > deadline or self.processes[node].poll() is not None:
+                    raise
+                time.sleep(0.2)
+        for line in text.splitlines():
+            if line.startswith(name + " "):
+                return float(line.split()[1])
         return 0.0
 
     def cpu_seconds(self, kind):
