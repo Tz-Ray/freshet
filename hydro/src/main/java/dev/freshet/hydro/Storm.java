@@ -26,6 +26,9 @@ public record Storm(double depthMm, double centreX, double centreY, double radiu
         if (hour <= 0) {
             return 0;
         }
+        if (hour > 24) {
+            return 1;
+        }
         for (int i = 1; i < TYPE_II.length; i++) {
             if (hour <= TYPE_II[i][0]) {
                 double[] a = TYPE_II[i - 1];
@@ -33,7 +36,7 @@ public record Storm(double depthMm, double centreX, double centreY, double radiu
                 return a[1] + (b[1] - a[1]) * (hour - a[0]) / (b[0] - a[0]);
             }
         }
-        return 1;
+        throw new IllegalArgumentException("not a time: " + hour);
     }
 
     /**

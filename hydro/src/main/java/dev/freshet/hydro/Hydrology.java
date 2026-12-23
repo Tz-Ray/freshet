@@ -51,42 +51,56 @@ public final class Hydrology {
     }
 
     /**
-     * Advances one reach by one step and returns its outflow at the end of the step, in m3/s.
+     * Takes one reach through several steps. Going reach by reach through a block of steps, rather than step by step
+     * through all reaches, gives the same bits several times faster, because each reach is fetched from memory once.
      *
-     * @param step steps this state has already taken
-     * @param upstreamFlow sum of the upstream reaches' outflows at the end of the same step
+     * @param first steps this state has already taken
+     * @param flows from {@code at}, one value per step in m3/s: on entry the sum of the upstream reaches' outflows at the
+     *     end of that step, on return this reach's own outflow
      */
-    public double step(int reach, ReachState s, int step, double upstreamFlow) {
-        double fallen = rain[reach].cumulativeMm((step + 1) * dtSeconds / 3600);
-        double excess = Runoff.cumulativeExcessMm(fallen, retentionMm[reach]);
-        double newRunoffMm = excess - s.excessMm;
-        s.excessMm = excess;
-
+    public void advance(int reach, ReachState s, int first, double[] flows, int at, int count) {
+        Storm.Local rainHere = rain[reach];
+        double retention = retentionMm[reach];
+        double area = network.reach(reach).areaKm2();
         double[] uh = unitHydrograph[reach];
-        int m = uh.length;
-        int head = step % m;
-        if (newRunoffMm > 0) {
-            // 1 mm over 1 km2 is 1000 m3, released over the coming steps.
-            double flow = newRunoffMm * network.reach(reach).areaKm2() * 1000 / dtSeconds;
-            for (int k = 0; k < m; k++) {
-                s.pending[(head + k) % m] += flow * uh[k];
+        double[] pending = s.pending;
+        double[] section = s.section;
+        Muskingum routed = routing[reach];
+        double c1 = routed.c1();
+        double c2 = routed.c2();
+        double c3 = routed.c3();
+        double excessBefore = s.excessMm;
+        double inflowBefore = s.inflow;
+        int head = first % uh.length;
+        for (int i = 0; i < count; i++) {
+            double fallen = rainHere.cumulativeMm((first + i + 1) * dtSeconds / 3600);
+            double excess = Runoff.cumulativeExcessMm(fallen, retention);
+            if (excess > excessBefore) {
+                // 1 mm over 1 km2 is 1000 m3, released over the coming steps.
+                double flow = (excess - excessBefore) * area * 1000 / dtSeconds;
+                for (int k = 0, slot = head; k < uh.length; k++) {
+                    pending[slot] += flow * uh[k];
+                    slot = slot + 1 == uh.length ? 0 : slot + 1;
+                }
             }
-        }
-        double inflow = upstreamFlow + s.pending[head];
-        s.pending[head] = 0;
+            excessBefore = excess;
+            double in2 = flows[at + i] + pending[head];
+            pending[head] = 0;
+            head = head + 1 == uh.length ? 0 : head + 1;
 
-        Muskingum c = routing[reach];
-        double in1 = s.inflow;
-        double in2 = inflow;
-        s.inflow = inflow;
-        for (int j = 0; j < s.section.length; j++) {
-            double out1 = s.section[j];
-            double out2 = c.c1() * in2 + c.c2() * in1 + c.c3() * out1;
-            s.section[j] = out2;
-            in1 = out1;
-            in2 = out2;
+            double in1 = inflowBefore;
+            inflowBefore = in2;
+            for (int j = 0; j < section.length; j++) {
+                double out1 = section[j];
+                double out2 = c1 * in2 + c2 * in1 + c3 * out1;
+                section[j] = out2;
+                in1 = out1;
+                in2 = out2;
+            }
+            flows[at + i] = in2;
         }
-        s.record(step, in2);
-        return in2;
+        s.excessMm = excessBefore;
+        s.inflow = inflowBefore;
+        s.record(first, flows, at, count);
     }
 }

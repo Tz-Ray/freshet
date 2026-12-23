@@ -20,13 +20,16 @@ public final class ReachState {
         section = new double[sections];
     }
 
-    void record(int step, double flow) {
-        if (flow > peakFlow) {
-            peakFlow = flow;
-            peakStep = step;
+    void record(int first, double[] flows, int at, int count) {
+        for (int i = 0; i < count; i++) {
+            double flow = flows[at + i];
+            if (flow > peakFlow) {
+                peakFlow = flow;
+                peakStep = first + i;
+            }
+            flowSum += flow;
+            fingerprint = mix(fingerprint ^ Double.doubleToRawLongBits(flow));
         }
-        flowSum += flow;
-        fingerprint = mix(fingerprint ^ Double.doubleToRawLongBits(flow));
     }
 
     /** The 64-bit finalizer of SplitMix64: a bijection in which every input bit affects every output bit. */

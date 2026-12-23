@@ -30,7 +30,7 @@ public final class Worker implements Program {
      * @param retryMillis how long to wait for flow, or for the store, before asking again
      */
     public record Config(int heartbeatMillis, int turn, int pauseMillis, int retryMillis) {
-        public static final Config DEFAULT = new Config(200, 50_000, 0, 200);
+        public static final Config DEFAULT = new Config(200, 500_000, 0, 200);
     }
 
     /** Observes the work, for metrics. */

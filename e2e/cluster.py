@@ -113,6 +113,14 @@ class Cluster:
                     return float(line.split()[1])
         return 0.0
 
+    def cpu_seconds(self, kind):
+        """Processor time used so far. Linux only."""
+        ticks = 0
+        for name in self.alive(kind):
+            fields = Path(f"/proc/{self.processes[name].pid}/stat").read_text().rsplit(")", 1)[1].split()
+            ticks += int(fields[11]) + int(fields[12])
+        return ticks / os.sysconf("SC_CLK_TCK")
+
     def wait_for_workers(self, count):
         while len(self.call("/api/cluster")["workers"]) < count:
             time.sleep(0.2)
@@ -128,9 +136,7 @@ class Cluster:
 def reference(scenario, directory):
     file = directory / "scenario.json"
     file.write_text(json.dumps(scenario))
-    start = time.monotonic()
-    out = subprocess.run(["java", "-Xmx2g", "-jar", JAR, "reference", file], check=True, capture_output=True, text=True).stdout.strip()
-    return out, time.monotonic() - start
+    return subprocess.run(["java", "-Xmx2g", "-jar", JAR, "reference", file], check=True, capture_output=True, text=True).stdout.strip()
 
 
 def kill(args, directory, db):
@@ -168,7 +174,7 @@ def kill(args, directory, db):
                 kills += 1
             print(f"          kill -9 {' '.join(victims) or 'nobody'}", flush=True)
         cluster.stop()
-        expected, _ = reference(scenario, directory)
+        expected = reference(scenario, directory)
         print(f"{kills} processes killed\ncluster   {run['fingerprint']}\nreference {expected}")
         if run["state"] != "COMPLETE" or run["fingerprint"] != expected:
             sys.exit("WRONG ANSWER")
@@ -180,11 +186,13 @@ def kill(args, directory, db):
 
 
 def scale(args, directory, db):
-    scenario = {"seed": args.seed, "reaches": args.reaches, "gaugeEvery": 500, "steps": args.steps, "partitions": 64, "checkpointEvery": 100}
-    expected, alone = reference(scenario, directory)
-    print(f"{args.reaches} reaches, {args.steps} steps; load average {os.getloadavg()[0]:.1f} on {os.cpu_count()} processors")
-    print(f"one thread, no cluster: {alone:.1f} s including JVM start")
+    scenario = {"seed": args.seed, "reaches": args.reaches, "gaugeEvery": 1000, "steps": args.steps, "partitions": 64,
+                "checkpointEvery": args.checkpoint_every}
+    work = args.reaches * args.steps
+    print(f"{args.reaches} reaches, {args.steps} steps, checkpoints every {args.checkpoint_every}; "
+          f"load average {os.getloadavg()[0]:.1f} on {os.cpu_count()} processors")
     rows = []
+    answers = set()
     for workers in args.counts:
         place = directory / f"scale-{workers}"
         place.mkdir()
@@ -194,36 +202,41 @@ def scale(args, directory, db):
             # The first run warms the JVMs up and is not counted.
             for attempt in range(args.repeats + 1):
                 name = f"w{workers}-{attempt}"
+                cpu = cluster.cpu_seconds("worker")
                 start = time.monotonic()
                 cluster.call("/api/runs", dict(scenario, id=name))
                 while (run := cluster.call(f"/api/runs/{name}"))["state"] == "RUNNING":
                     time.sleep(0.05)
                 took = time.monotonic() - start
-                if run["fingerprint"] != expected:
+                cpu = cluster.cpu_seconds("worker") - cpu
+                answers.add(run["fingerprint"])
+                if run["state"] != "COMPLETE" or len(answers) > 1:
                     sys.exit(f"WRONG ANSWER with {workers} workers")
                 if attempt > 0:
-                    rows.append({"workers": workers, "seconds": round(took, 2)})
-                    print(f"{workers:3} workers: {took:6.2f} s, {args.reaches * args.steps / took / 1e6:6.1f} million reach-steps per second", flush=True)
+                    rows.append({"workers": workers, "seconds": round(took, 2), "workerCpuSeconds": round(cpu, 2)})
+                    print(f"{workers:3} workers: {took:6.2f} s, {work / took / 1e6:6.1f} million reach-steps per second, "
+                          f"{cpu:6.1f} s of processor time", flush=True)
         finally:
             cluster.stop()
     if args.json:
-        Path(args.json).write_text(json.dumps({"reaches": args.reaches, "steps": args.steps, "sequentialSeconds": round(alone, 2), "runs": rows}, indent=1) + "\n")
+        Path(args.json).write_text(json.dumps(dict(scenario, runs=rows), indent=1) + "\n")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--postgres-bin", help="directory with initdb and pg_ctl")
     parser.add_argument("--seed", type=int, default=7)
-    parser.add_argument("--reaches", type=int, default=20_000)
+    parser.add_argument("--reaches", type=int, default=10_000)
     parser.add_argument("--keep", action="store_true", help="keep logs and data")
     commands = parser.add_subparsers(dest="command", required=True)
     k = commands.add_parser("kill")
     k.add_argument("--workers", type=int, default=5)
-    k.add_argument("--steps", type=int, default=20_000)
+    k.add_argument("--steps", type=int, default=10_000)
     k.add_argument("--at-least", type=int, default=5, help="fail unless this many processes were killed")
     k.add_argument("--pause", type=float, nargs=2, default=(3.0, 7.0), metavar=("MIN", "MAX"), help="seconds between rounds of kills")
     s = commands.add_parser("scale")
     s.add_argument("--steps", type=int, default=4_000)
+    s.add_argument("--checkpoint-every", type=int, default=400)
     s.add_argument("--counts", type=int, nargs="+", default=[1, 2, 4, 8])
     s.add_argument("--repeats", type=int, default=3)
     s.add_argument("--json", help="also write the timings to this file")

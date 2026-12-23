@@ -28,6 +28,12 @@ final class PartitionTask {
             ring[to++ & ring.length - 1] = v;
         }
 
+        void add(double[] values, int at, int count) {
+            for (int i = 0; i < count; i++) {
+                add(values[at + i]);
+            }
+        }
+
         double get(int step) {
             return ring[step & ring.length - 1];
         }
@@ -49,13 +55,17 @@ final class PartitionTask {
         }
     }
 
+    /** Steps taken with one reach before going on to the next. */
+    private static final int BLOCK = 64;
+
     private final String run;
     private final int partition;
     private final Scenario scenario;
     private final Hydrology hydrology;
     private final int[] members;
     private final ReachState[] states;
-    private final double[] flow;
+    /** Outflows of the current block of steps, one row per member. */
+    private final double[] flows;
     /** For each member, where its inflows come from: a member's position, or {@code ~k} for the k-th input. */
     private final int[][] sources;
     private final int[] inputs;
@@ -77,7 +87,7 @@ final class PartitionTask {
         inbox = new Series[inputs.length];
         Arrays.setAll(inbox, k -> new Series());
         states = new ReachState[members.length];
-        flow = new double[members.length];
+        flows = new double[Math.multiplyExact(members.length, BLOCK)];
         sources = new int[members.length][];
         RiverNetwork net = hydrology.network();
         java.util.Map<Integer, Integer> position = new java.util.HashMap<>();
@@ -123,7 +133,7 @@ final class PartitionTask {
         return step > 0 && (step % scenario.checkpointEvery() == 0 || finished());
     }
 
-    /** How far this partition may run ahead of what the one below has saved. Two intervals would do; four keep it busy. */
+    /** How far this partition may run ahead of what the one below has saved. One interval is enough; four keep it busy. */
     private int window() {
         return Math.multiplyExact(4, scenario.checkpointEvery());
     }
@@ -133,45 +143,53 @@ final class PartitionTask {
         return !finished() && drainsOnward && step - outbox.from >= window();
     }
 
-    private boolean canStep() {
-        if (finished() || blockedBelow()) {
-            return false;
+    /** How many steps can be taken now without passing a checkpoint. */
+    private int ready() {
+        int count = Math.min(scenario.steps() - step, scenario.checkpointEvery() - step % scenario.checkpointEvery());
+        if (drainsOnward) {
+            count = Math.min(count, window() - (step - outbox.from));
         }
         for (Series s : inbox) {
-            if (s.to <= step) {
-                return false;
-            }
+            count = Math.min(count, s.to - step);
         }
-        return true;
+        return count;
     }
 
     /** Takes up to {@code max} steps, stopping early at a checkpoint or for want of input. Returns how many it took. */
     int advance(int max) {
         int taken = 0;
-        while (taken < max && canStep()) {
-            for (int m = 0; m < members.length; m++) {
-                double in = 0;
-                for (int source : sources[m]) {
-                    in += source >= 0 ? flow[source] : inbox[~source].get(step);
-                }
-                flow[m] = hydrology.step(members[m], states[m], step, in);
-            }
-            for (int g = 0; g < gauges.size(); g++) {
-                gauges.get(g).add(flow[gaugePositions.get(g)]);
-            }
-            if (drainsOnward) {
-                outbox.add(flow[members.length - 1]);
-            }
-            step++;
-            taken++;
-            for (Series s : inbox) {
-                s.dropBefore(step);
-            }
-            if (atCheckpoint()) {
+        do {
+            int count = Math.min(BLOCK, Math.min(max - taken, ready()));
+            if (count <= 0) {
                 break;
             }
-        }
+            block(count);
+            taken += count;
+        } while (!atCheckpoint());
         return taken;
+    }
+
+    private void block(int count) {
+        for (int m = 0; m < members.length; m++) {
+            int row = m * BLOCK;
+            Arrays.fill(flows, row, row + count, 0);
+            for (int source : sources[m]) {
+                for (int i = 0; i < count; i++) {
+                    flows[row + i] += source >= 0 ? flows[source * BLOCK + i] : inbox[~source].get(step + i);
+                }
+            }
+            hydrology.advance(members[m], states[m], step, flows, row, count);
+        }
+        for (int g = 0; g < gauges.size(); g++) {
+            gauges.get(g).add(flows, gaugePositions.get(g) * BLOCK, count);
+        }
+        if (drainsOnward) {
+            outbox.add(flows, (members.length - 1) * BLOCK, count);
+        }
+        step += count;
+        for (Series s : inbox) {
+            s.dropBefore(step);
+        }
     }
 
     // --- Flow arriving from above.
@@ -233,7 +251,6 @@ final class PartitionTask {
         for (ReachState s : states) {
             s.write(w);
         }
-        w.doubles(flow);
         List<Checkpoint.Gauge> rows = new ArrayList<>();
         for (int g = 0; g < gauges.size(); g++) {
             Series s = gauges.get(g);
@@ -255,7 +272,6 @@ final class PartitionTask {
         for (ReachState s : states) {
             s.read(r);
         }
-        System.arraycopy(r.doubles(), 0, flow, 0, flow.length);
         r.end();
         step = c.step();
         for (Series s : inbox) {

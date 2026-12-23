@@ -1,6 +1,9 @@
 package dev.freshet.hydro;
 
-/** Runs a whole scenario in one loop on one thread: the plain answer every distributed run must reproduce. */
+/**
+ * Runs a whole scenario in one loop on one thread: the plain answer every distributed run must reproduce. It goes step by
+ * step on purpose. The engine takes the faster way through the same arithmetic, so this checks that as well.
+ */
 public final class SequentialRun {
     private final ReachState[] states;
     private final double[][] series;
@@ -18,13 +21,16 @@ public final class SequentialRun {
         }
         int[] order = net.order();
         double[] flow = new double[n];
+        double[] one = new double[1];
         for (int step = 0; step < steps; step++) {
             for (int i : order) {
                 double in = 0;
                 for (int u : net.upstreamUnsafe(i)) {
                     in += flow[u];
                 }
-                flow[i] = h.step(i, states[i], step, in);
+                one[0] = in;
+                h.advance(i, states[i], step, one, 0, 1);
+                flow[i] = one[0];
                 if (series[i] != null) {
                     series[i][step] = flow[i];
                 }

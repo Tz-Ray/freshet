@@ -82,17 +82,20 @@ class BasinTest {
         RiverNetwork net = SyntheticBasin.generate(3, 1, 1);
         Hydrology h = new Hydrology(net, STORM, 600);
         ReachState a = h.initialState(0);
-        for (int step = 0; step < 77; step++) {
-            h.step(0, a, step, step % 5);
-        }
+        double[] flows = new double[200];
+        java.util.Arrays.setAll(flows, i -> i % 5);
+        double[] again = flows.clone();
+        h.advance(0, a, 0, flows, 0, 77);
         WireWriter w = new WireWriter();
         a.write(w);
         ReachState b = h.initialState(0);
         WireReader r = new WireReader(w.toBytes());
         b.read(r);
         r.end();
-        for (int step = 77; step < 200; step++) {
-            assertEquals(h.step(0, a, step, 1), h.step(0, b, step, 1));
+        h.advance(0, a, 77, flows, 77, 123);
+        for (int step = 77; step < 200; step++) { // the copy goes one step at a time, which must not matter either
+            h.advance(0, b, step, again, step, 1);
+            assertEquals(flows[step], again[step]);
         }
         assertEquals(a.fingerprint(), b.fingerprint());
     }
