@@ -140,7 +140,7 @@ final class HttpApi implements AutoCloseable {
     }
 
     private void api(HttpExchange x, String method, String[] p) throws IOException {
-        if (p[0].equals("chaos") && p.length == 3 && cluster.allowsChaos()) {
+        if (p[0].equals("chaos") && p.length == 3 && !cluster.killable().isEmpty()) {
             only("POST", method);
             if (!cluster.chaos(p[1], p[2])) {
                 throw new Refusal(404, "no such node or action");
@@ -330,6 +330,11 @@ final class HttpApi implements AutoCloseable {
             cluster.coordinators().forEach(names::add);
             ArrayNode workers = n.putArray("workers");
             c.liveWorkers().forEach((id, held) -> workers.addObject().put("id", id).put("partitions", held));
+            Map<String, Boolean> killable = cluster.killable();
+            if (!killable.isEmpty()) {
+                ArrayNode nodes = n.putArray("killable");
+                killable.forEach((id, running) -> nodes.addObject().put("id", id).put("running", running));
+            }
             answer.complete(n);
         });
     }

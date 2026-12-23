@@ -179,7 +179,7 @@ public final class Main {
     private static void dev(String[] args) throws IOException {
         int workers = 4;
         int port = 8080;
-        int speed = 60_000;
+        int speed = 4_000;
         for (int i = 1; i < args.length; i += 2) {
             if (i + 1 == args.length) {
                 throw new Usage(args[i] + " needs a value");
@@ -198,7 +198,7 @@ public final class Main {
         Metrics metrics = new Metrics();
         Storage storage = new MemoryStorage();
         // Real speed would finish before anyone could look. --speed is reach-steps per second and partition, roughly.
-        int pause = 25;
+        int pause = 50;
         DevCluster cluster = new DevCluster(workers, storage, metrics, new Worker.Config(200, Math.max(1, speed * pause / 1000), pause, 200));
         HttpApi api = new HttpApi(port, metrics, cluster, storage, null);
         System.out.println("freshet: http://localhost:" + api.port());

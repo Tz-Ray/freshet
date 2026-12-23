@@ -1,18 +1,19 @@
 # HTTP API and configuration
 
 Every coordinator answers every request; one that is not the leader passes it on. JSON everywhere. Errors are
-`{"error": "..."}` with a fitting status. There is no authentication: run it on a private network.
+`{"error": "..."}` with a fitting status. `503` means that there is no leader at the moment: send the same
+request again after a short pause. There is no authentication: run it on a private network.
 
 | Request | Answer |
 |---|---|
 | `POST /api/runs` | `202 {"id"}`. Body below. Repeating a request with the same `id` and scenario is harmless; a different scenario is `409` |
 | `GET /api/runs` | `[{"id","state","partitions","partitionsDone","progress","steps","reaches"}]`, `progress` from 0 to 1 |
 | `GET /api/runs/{id}` | `{"id","state","scenario","fingerprint","progress","parts":[{"worker","epoch","savedSteps","done"}]}` |
-| `GET /api/runs/{id}/network` | `{"reaches":[{"id","downstream","x","y","drainageKm2","partition","gauge"}]}`. Up to 20,000 reaches |
+| `GET /api/runs/{id}/network` | `{"reaches":[{"id","downstream","x","y","drainageKm2","partition","gauge"}]}`. Up to 20,000 reaches. `downstream` is -1 at the outlet |
 | `GET /api/runs/{id}/gauges/{reach}` | `{"reach","dtSeconds","firstStep","flows":[...]}`, saved so far, m3/s |
-| `GET /api/runs/{id}/frames?from=0&to=96&stride=4` | `{"steps":[...],"gauges":[...],"flows":[[...]]}`, one row per step in `steps`, one column per gauge; `null` where not saved yet. At most 200,000 values |
+| `GET /api/runs/{id}/frames?from=0&to=96&stride=4` | `{"steps":[...],"gauges":[...],"flows":[[...]]}`, one row per step in `steps`, one column per gauge; `null` where not saved yet. `to` itself is left out. At most 200,000 values |
 | `GET /api/runs/{id}/peaks?limit=20` | `[{"reach","peakFlow","peakStep","volume","rank"}]`, largest first, finished partitions only |
-| `GET /api/cluster` | `{"self","leader","term","coordinators":[...],"workers":[{"id","partitions"}]}` |
+| `GET /api/cluster` | `{"self","leader","term","coordinators":[...],"workers":[{"id","partitions"}]}`, `workers` being those heard from lately. In `dev` mode also `"killable":[{"id","running"}]` |
 | `GET /metrics` | Prometheus text. Also on workers |
 | `GET /healthz`, `GET /readyz` | `200` if the event loop turns; `200` if it also knows a leader (coordinator) or has a plan (worker) |
 
@@ -27,15 +28,17 @@ what `freshet reference` prints for the same scenario, or something is wrong.
 }
 ```
 
-All fields have defaults; `{}` is a valid body and gets a generated `id`.
+All fields have defaults; `{}` is a valid body and gets a generated `id`. An `id` is 1 to 64 letters, digits, dots, dashes or
+underscores, starting with a letter or digit. A partition without an owner has `"worker": null`.
 
 ## Commands
 
 `java -jar freshet.jar <command>`
 
 - `coordinator`, `worker`: one node, configured by environment variables.
-- `dev [--workers 4]`: a whole cluster in one process, results in memory, at http://localhost:8080. It also accepts
-  `POST /api/chaos/{node}/kill` and `/restart`, so failures can be tried from the browser.
+- `dev [--workers 4] [--port 8080] [--speed 4000]`: a whole cluster in one process, results in memory. It also accepts
+  `POST /api/chaos/{node}/kill` and `/restart`, so failures can be tried from the browser. The speed, in reach-steps per
+  second for each partition, is held down so that there is time to watch.
 - `reference [scenario.json]`: computes the scenario on one thread and prints its fingerprint.
 
 | Variable | Meaning |

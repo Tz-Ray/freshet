@@ -105,8 +105,10 @@ final class DevCluster implements Cluster, AutoCloseable {
     }
 
     @Override
-    public boolean allowsChaos() {
-        return true;
+    public Map<String, Boolean> killable() {
+        Map<String, Boolean> out = new TreeMap<>();
+        hosts.forEach((id, host) -> out.put(id, !host.isStopped()));
+        return out;
     }
 
     @Override

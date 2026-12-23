@@ -3,6 +3,7 @@ package dev.freshet.node;
 import dev.freshet.engine.Coordinator;
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** The coordinators as the HTTP API sees them. */
@@ -15,12 +16,13 @@ interface Cluster {
     /** Where another coordinator serves HTTP, if it is in another process. */
     Optional<URI> http(String coordinator);
 
-    /** Kills or restarts a node. Returns false if this cluster does not allow it or has no such node. */
-    default boolean chaos(String node, String action) {
-        return false;
+    /** Every node that may be killed and restarted from here, and whether it runs. Empty outside dev mode. */
+    default Map<String, Boolean> killable() {
+        return Map.of();
     }
 
-    default boolean allowsChaos() {
+    /** Kills or restarts one of those. Returns false if there is no such node or action. */
+    default boolean chaos(String node, String action) {
         return false;
     }
 }

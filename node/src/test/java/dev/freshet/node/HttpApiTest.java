@@ -47,21 +47,25 @@ class HttpApiTest {
                 HttpResponse.BodyHandlers.ofString());
     }
 
+    /** Retries while a new leader is being elected, as the documentation tells clients to. */
+    private static HttpResponse<String> patiently(String method, String path, String body) throws Exception {
+        while (true) {
+            HttpResponse<String> r = call(method, path, body);
+            if (r.statusCode() != 503) {
+                return r;
+            }
+            Thread.sleep(100);
+        }
+    }
+
     private static JsonNode get(String path) throws Exception {
-        HttpResponse<String> r = call("GET", path, null);
+        HttpResponse<String> r = patiently("GET", path, null);
         assertEquals(200, r.statusCode(), r.body());
         return JSON.readTree(r.body());
     }
 
-    /** Retries while a new leader is being elected, as the documentation tells clients to. */
     private static int submit(String body) throws Exception {
-        while (true) {
-            HttpResponse<String> r = call("POST", "/api/runs", body);
-            if (r.statusCode() != 503) {
-                return r.statusCode();
-            }
-            Thread.sleep(100);
-        }
+        return patiently("POST", "/api/runs", body).statusCode();
     }
 
     @Test
@@ -74,12 +78,16 @@ class HttpApiTest {
         Thread.sleep(2500);
         assertEquals(200, call("POST", "/api/chaos/worker-1/kill", null).statusCode());
         assertEquals(200, call("POST", "/api/chaos/" + get("/api/cluster").get("leader").asText() + "/kill", null).statusCode());
+        long down = 0;
+        for (JsonNode node : get("/api/cluster").get("killable")) {
+            down += node.get("running").asBoolean() ? 0 : 1;
+        }
+        assertEquals(2, down);
         JsonNode run;
         do {
             Thread.sleep(200);
-            HttpResponse<String> r = call("GET", "/api/runs/demo", null);
-            run = r.statusCode() == 200 ? JSON.readTree(r.body()) : null;
-        } while (run == null || run.get("state").asText().equals("RUNNING"));
+            run = get("/api/runs/demo");
+        } while (run.get("state").asText().equals("RUNNING"));
         Scenario s = ScenarioJson.read(JSON.readTree(scenario));
         SequentialRun expected = new SequentialRun(s.build(), s.steps());
         assertEquals("COMPLETE", run.get("state").asText());
