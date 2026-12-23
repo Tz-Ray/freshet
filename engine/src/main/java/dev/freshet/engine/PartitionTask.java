@@ -1,0 +1,280 @@
+package dev.freshet.engine;
+
+import dev.freshet.hydro.Hydrology;
+import dev.freshet.hydro.ReachState;
+import dev.freshet.hydro.RiverNetwork;
+import dev.freshet.runtime.WireReader;
+import dev.freshet.runtime.WireWriter;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/** The computation of one partition: no messages, no storage, no clock. */
+final class PartitionTask {
+    /** A stretch of consecutive values, indexed by step. Values are added at the end and dropped at the front. */
+    private static final class Series {
+        int from;
+        int to;
+        private double[] ring = new double[64];
+
+        void add(double v) {
+            if (to - from == ring.length) {
+                double[] bigger = new double[ring.length * 2];
+                for (int s = from; s < to; s++) {
+                    bigger[s & bigger.length - 1] = get(s);
+                }
+                ring = bigger;
+            }
+            ring[to++ & ring.length - 1] = v;
+        }
+
+        double get(int step) {
+            return ring[step & ring.length - 1];
+        }
+
+        void dropBefore(int step) {
+            from = Math.max(from, Math.min(step, to));
+        }
+
+        void reset(int step) {
+            from = to = step;
+        }
+
+        double[] copy(int first, int last) {
+            double[] out = new double[last - first];
+            for (int s = first; s < last; s++) {
+                out[s - first] = get(s);
+            }
+            return out;
+        }
+    }
+
+    private final String run;
+    private final int partition;
+    private final Scenario scenario;
+    private final Hydrology hydrology;
+    private final int[] members;
+    private final ReachState[] states;
+    private final double[] flow;
+    /** For each member, where its inflows come from: a member's position, or {@code ~k} for the k-th input. */
+    private final int[][] sources;
+    private final int[] inputs;
+    private final Series[] inbox;
+    private final boolean drainsOnward;
+    private final Series outbox = new Series();
+    private final List<Integer> gaugePositions = new ArrayList<>();
+    private final List<Series> gauges = new ArrayList<>();
+    private int step;
+
+    PartitionTask(String run, int partition, Scenario scenario, Hydrology hydrology, Partitioning parts) {
+        this.run = run;
+        this.partition = partition;
+        this.scenario = scenario;
+        this.hydrology = hydrology;
+        members = parts.members(partition);
+        inputs = parts.upstream(partition);
+        drainsOnward = parts.downstream(partition) >= 0;
+        inbox = new Series[inputs.length];
+        Arrays.setAll(inbox, k -> new Series());
+        states = new ReachState[members.length];
+        flow = new double[members.length];
+        sources = new int[members.length][];
+        RiverNetwork net = hydrology.network();
+        java.util.Map<Integer, Integer> position = new java.util.HashMap<>();
+        for (int m = 0; m < members.length; m++) {
+            int reach = members[m];
+            position.put(reach, m);
+            states[m] = hydrology.initialState(reach);
+            int[] up = net.upstream(reach);
+            sources[m] = new int[up.length];
+            for (int j = 0; j < up.length; j++) {
+                Integer local = position.get(up[j]);
+                sources[m][j] = local != null ? local : ~indexOf(inputs, parts.partitionOf(up[j]));
+            }
+            if (net.reach(reach).gauge()) {
+                gaugePositions.add(m);
+                gauges.add(new Series());
+            }
+        }
+    }
+
+    private static int indexOf(int[] values, int wanted) {
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == wanted) {
+                return i;
+            }
+        }
+        throw new IllegalStateException("partition " + wanted + " is not an input");
+    }
+
+    int step() {
+        return step;
+    }
+
+    int size() {
+        return members.length;
+    }
+
+    boolean finished() {
+        return step == scenario.steps();
+    }
+
+    boolean atCheckpoint() {
+        return step > 0 && (step % scenario.checkpointEvery() == 0 || finished());
+    }
+
+    /** How far this partition may run ahead of what the one below has saved. Two intervals would do; four keep it busy. */
+    private int window() {
+        return Math.multiplyExact(4, scenario.checkpointEvery());
+    }
+
+    /** Whether this partition is waiting for the one below to save more. */
+    boolean blockedBelow() {
+        return !finished() && drainsOnward && step - outbox.from >= window();
+    }
+
+    private boolean canStep() {
+        if (finished() || blockedBelow()) {
+            return false;
+        }
+        for (Series s : inbox) {
+            if (s.to <= step) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Takes up to {@code max} steps, stopping early at a checkpoint or for want of input. Returns how many it took. */
+    int advance(int max) {
+        int taken = 0;
+        while (taken < max && canStep()) {
+            for (int m = 0; m < members.length; m++) {
+                double in = 0;
+                for (int source : sources[m]) {
+                    in += source >= 0 ? flow[source] : inbox[~source].get(step);
+                }
+                flow[m] = hydrology.step(members[m], states[m], step, in);
+            }
+            for (int g = 0; g < gauges.size(); g++) {
+                gauges.get(g).add(flow[gaugePositions.get(g)]);
+            }
+            if (drainsOnward) {
+                outbox.add(flow[members.length - 1]);
+            }
+            step++;
+            taken++;
+            for (Series s : inbox) {
+                s.dropBefore(step);
+            }
+            if (atCheckpoint()) {
+                break;
+            }
+        }
+        return taken;
+    }
+
+    // --- Flow arriving from above.
+
+    int[] inputs() {
+        return inputs;
+    }
+
+    /** The first step for which input {@code k} has no value yet. */
+    int wants(int k) {
+        return inbox[k].to;
+    }
+
+    int inputOf(int fromPartition) {
+        return indexOf(inputs, fromPartition);
+    }
+
+    /** Takes whatever extends an input without a gap. Values it already holds must match, or the run has diverged. */
+    boolean offer(int fromPartition, int firstStep, double[] flows) {
+        Series s = inbox[indexOf(inputs, fromPartition)];
+        for (int i = 0; i < flows.length; i++) {
+            int at = firstStep + i;
+            if (at > s.to) {
+                break;
+            }
+            if (at == s.to) {
+                s.add(flows[i]);
+            } else if (at >= s.from && Double.doubleToRawLongBits(s.get(at)) != Double.doubleToRawLongBits(flows[i])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // --- Flow leaving below.
+
+    int outletFrom() {
+        return outbox.from;
+    }
+
+    int outletTo() {
+        return outbox.to;
+    }
+
+    double[] outlet(int first, int last) {
+        return outbox.copy(first, last);
+    }
+
+    /** The partition below will never again ask for steps before this one. */
+    void release(int savedBelow) {
+        outbox.dropBefore(savedBelow);
+    }
+
+    // --- Checkpoints.
+
+    /** Captures the current step and starts collecting results for the next checkpoint. */
+    Checkpoint checkpoint() {
+        WireWriter w = new WireWriter();
+        for (ReachState s : states) {
+            s.write(w);
+        }
+        w.doubles(flow);
+        List<Checkpoint.Gauge> rows = new ArrayList<>();
+        for (int g = 0; g < gauges.size(); g++) {
+            Series s = gauges.get(g);
+            rows.add(new Checkpoint.Gauge(members[gaugePositions.get(g)], s.from, s.copy(s.from, s.to)));
+            s.reset(step);
+        }
+        List<Checkpoint.Summary> summaries = new ArrayList<>();
+        if (finished()) {
+            for (int m = 0; m < members.length; m++) {
+                ReachState s = states[m];
+                summaries.add(new Checkpoint.Summary(members[m], s.peakFlow(), s.peakStep(), s.flowSum(), s.fingerprint()));
+            }
+        }
+        return new Checkpoint(run, partition, step, w.toBytes(), outbox.from, outbox.copy(outbox.from, outbox.to), rows, summaries);
+    }
+
+    void restore(Checkpoint c) {
+        WireReader r = new WireReader(c.state());
+        for (ReachState s : states) {
+            s.read(r);
+        }
+        System.arraycopy(r.doubles(), 0, flow, 0, flow.length);
+        r.end();
+        step = c.step();
+        for (Series s : inbox) {
+            s.reset(step);
+        }
+        for (Series s : gauges) {
+            s.reset(step);
+        }
+        outbox.reset(c.carryFrom());
+        for (double v : c.carry()) {
+            outbox.add(v);
+        }
+    }
+
+    long fingerprint() {
+        long sum = 0;
+        for (int m = 0; m < members.length; m++) {
+            sum += states[m].share(members[m]);
+        }
+        return sum;
+    }
+}

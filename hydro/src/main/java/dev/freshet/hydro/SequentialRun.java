@@ -36,6 +36,15 @@ public final class SequentialRun {
         return states[reach];
     }
 
+    /** Digest of every outflow of every reach at every step. */
+    public long fingerprint() {
+        long sum = 0;
+        for (int i = 0; i < states.length; i++) {
+            sum += states[i].share(i);
+        }
+        return sum;
+    }
+
     /** Every outflow of a gauge reach. */
     public double[] series(int gauge) {
         return series[gauge].clone();

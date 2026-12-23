@@ -1,0 +1,47 @@
+# The recovery protocol
+
+How partitions exchange flow and survive failures. `engine/.../Worker.java` and `PartitionTask.java` implement it.
+
+## Setting
+
+Partitions form a tree. Each one computes steps `0 .. T-1` in order. Step `s` of a partition needs value `s` from every
+partition directly above it, and produces value `s` for the one below. The function computed at each step is deterministic.
+
+A partition's **owner** can change at any time, and an old owner that is slow rather than dead may keep working for a while.
+Messages can be lost, repeated, delayed and reordered. The store is durable. Any process can crash at any moment.
+
+## State
+
+- *Store*, per partition: a set of checkpoints. A checkpoint at step `s` holds the partition's state after `s` steps, and
+  the **carry**: produced values `c .. s-1`, where `c` is explained below.
+- *Owner*, per partition: its step, the values received from above, and its **outbox**, the produced values `kept .. step-1`.
+
+## Rules
+
+1. **Step.** Take step `s` only when value `s` of every input is present, and only while `step - kept` is below the window.
+2. **Save.** At fixed steps, store a checkpoint whose carry is the current outbox. If one exists for that step, keep it.
+3. **Need.** Tell the partition above which value is missing first, and how far this one is durably saved.
+4. **Release.** On hearing that the partition below is saved up to `d`, drop outbox values before `d`. So `kept <= d`.
+5. **Flow.** Send values along with `kept`.
+6. **Overtaken.** A receiver that needs a value before `kept` reloads the newest checkpoint of its own partition.
+7. **Take over.** A new owner starts from the newest checkpoint, or from nothing.
+8. **Probe.** An owner stopped by its window repeats its last value. A receiver of old values answers with rule 3.
+
+## Why it works
+
+**Safety.** Every value is a function of the scenario alone, so any two copies of value `s` are equal, whoever made them.
+
+**Nothing needed is ever lost.** The invariant is: for each partition, `kept` never exceeds the newest checkpoint of the
+partition below. A release needs a durable save at `d`, and saves are never undone. So if a value has been dropped, a
+checkpoint beyond it exists, and rule 6 will find it. The same holds for the carry inside a checkpoint, because it was an
+outbox once.
+
+## Mistakes the simulator found
+
+Three earlier versions passed review by eye and failed in simulation. None gave a wrong answer; all of them stopped.
+
+| What was missing | How it hung | Found in |
+|---|---|---|
+| Rule 8 | The partition below finished and had nothing more to ask. The one above died before saving its end, was restarted, and waited at its window for a release nobody would send | 14 of 150 seeds |
+| Rule 6 | A slow former owner saved step 48 and let upstream drop everything before it, after the new owner had loaded step 8 | 10 of 150 seeds |
+| `kept` in empty messages | As above, but upstream had dropped *everything*, so there was no value to send and `kept` never travelled | 2 of 1500 seeds |

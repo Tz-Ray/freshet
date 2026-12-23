@@ -55,6 +55,11 @@ public final class ReachState {
         return fingerprint;
     }
 
+    /** This reach's share of a run's fingerprint. Shares are added, so how reaches are grouped does not matter. */
+    public long share(int reach) {
+        return mix(mix(reach) ^ fingerprint);
+    }
+
     public void write(WireWriter out) {
         out.f64(excessMm).f64(inflow).doubles(pending).doubles(section);
         out.f64(peakFlow).i32(peakStep).f64(flowSum).i64(fingerprint);

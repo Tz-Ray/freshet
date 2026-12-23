@@ -33,7 +33,7 @@ public final class SimWorld {
         }
     }
 
-    private final class Node implements Env {
+    private final class Node {
         final String id;
         final Function<Env, Program> factory;
         final long clockOffset = random.nextLong(1_000_000);
@@ -46,25 +46,36 @@ public final class SimWorld {
             this.id = id;
             this.factory = factory;
         }
+    }
+
+    /** One life of a node. After a crash it goes silent, so that nothing of the old life leaks into the next. */
+    private record Life(SimWorld world, Node node, int incarnation) implements Env {
+        private boolean over() {
+            return node.incarnation != incarnation;
+        }
 
         @Override
         public long now() {
-            return time + clockOffset;
+            return world.time + node.clockOffset;
         }
 
         @Override
         public void send(String to, byte[] payload) {
-            transmit(id, to, payload.clone());
+            if (!over()) {
+                world.transmit(node.id, to, payload.clone());
+            }
         }
 
         @Override
         public void schedule(long delayMillis, Runnable task) {
-            push(time + Math.max(0, delayMillis), this, task);
+            if (!over()) {
+                world.push(world.time + Math.max(0, delayMillis), node, task);
+            }
         }
 
         @Override
         public RandomGenerator random() {
-            return nodeRandom;
+            return node.nodeRandom;
         }
     }
 
@@ -116,7 +127,7 @@ public final class SimWorld {
 
     private void start(Node node) {
         node.pausedUntil = 0;
-        node.program = node.factory.apply(node);
+        node.program = node.factory.apply(new Life(this, node, node.incarnation));
     }
 
     public boolean isUp(String id) {

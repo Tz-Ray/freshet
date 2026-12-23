@@ -1,0 +1,57 @@
+# HTTP API and configuration
+
+Every coordinator answers every request; one that is not the leader passes it on. JSON everywhere. Errors are
+`{"error": "..."}` with a fitting status. There is no authentication: run it on a private network.
+
+| Request | Answer |
+|---|---|
+| `POST /api/runs` | `202 {"id"}`. Body below. Repeating a request with the same `id` and scenario is harmless; a different scenario is `409` |
+| `GET /api/runs` | `[{"id","state","partitions","partitionsDone","progress","steps","reaches"}]`, `progress` from 0 to 1 |
+| `GET /api/runs/{id}` | `{"id","state","scenario","fingerprint","progress","parts":[{"worker","epoch","savedSteps","done"}]}` |
+| `GET /api/runs/{id}/network` | `{"reaches":[{"id","downstream","x","y","drainageKm2","partition","gauge"}]}`. Up to 20,000 reaches |
+| `GET /api/runs/{id}/gauges/{reach}` | `{"reach","dtSeconds","firstStep","flows":[...]}`, saved so far, m3/s |
+| `GET /api/runs/{id}/frames?from=0&to=96&stride=4` | `{"steps":[...],"gauges":[...],"flows":[[...]]}`, one row per step in `steps`, one column per gauge; `null` where not saved yet. At most 200,000 values |
+| `GET /api/runs/{id}/peaks?limit=20` | `[{"reach","peakFlow","peakStep","volume","rank"}]`, largest first, finished partitions only |
+| `GET /api/cluster` | `{"self","leader","term","coordinators":[...],"workers":[{"id","partitions"}]}` |
+| `GET /metrics` | Prometheus text. Also on workers |
+| `GET /healthz`, `GET /readyz` | `200` if the event loop turns; `200` if it also knows a leader (coordinator) or has a plan (worker) |
+
+`state` is `RUNNING`, `COMPLETE` or `DIVERGED`. `fingerprint` is 16 hex digits covering every flow at every step. It equals
+what `freshet reference` prints for the same scenario, or something is wrong.
+
+```json
+{
+  "id": "demo", "seed": 7, "reaches": 2000, "gaugeEvery": 1, "steps": 480, "dtSeconds": 900,
+  "partitions": 12, "checkpointEvery": 24,
+  "storm": {"depthMm": 110, "centreX": 0, "centreY": 0, "radiusKm": 40, "speedKmh": 20, "headingDeg": 45}
+}
+```
+
+All fields have defaults; `{}` is a valid body and gets a generated `id`.
+
+## Commands
+
+`java -jar freshet.jar <command>`
+
+- `coordinator`, `worker`: one node, configured by environment variables.
+- `dev [--workers 4]`: a whole cluster in one process, results in memory, at http://localhost:8080. It also accepts
+  `POST /api/chaos/{node}/kill` and `/restart`, so failures can be tried from the browser.
+- `reference [scenario.json]`: computes the scenario on one thread and prints its fingerprint.
+
+| Variable | Meaning |
+|---|---|
+| `FRESHET_ID` | This node's name, unique in the cluster |
+| `FRESHET_COORDINATORS` | `name=host:port:httpPort`, comma separated, the same everywhere |
+| `FRESHET_LISTEN_PORT` | Port for other nodes, default 7000 |
+| `FRESHET_HTTP_PORT` | Port for HTTP, default 8080 |
+| `FRESHET_ADVERTISE` | Workers: `host:port` where others reach this node. Default: own host name and listen port |
+| `FRESHET_DATA_DIR` | Coordinators: directory for the Raft log, default `./data` |
+| `FRESHET_DB_URL`, `FRESHET_DB_USER`, `FRESHET_DB_PASSWORD` | PostgreSQL over JDBC. `FRESHET_DB_PASSWORD_FILE` reads the password from a file |
+| `FRESHET_UI_DIR` | Coordinators: directory of static files to serve at `/`. Default: the copy inside the jar, if any |
+
+## Metrics
+
+`freshet_raft_leader` (0 or 1), `freshet_raft_term`, `freshet_workers_live`, `freshet_runs{state}`,
+`freshet_partitions_held`, `freshet_reach_steps_total`, `freshet_checkpoints_total`, `freshet_checkpoint_bytes_total`,
+`freshet_partitions_resumed_total`, `freshet_partitions_diverged_total`, `freshet_messages_total{direction}`,
+`freshet_messages_dropped_total`, plus the usual `jvm_*` and `process_*`.
