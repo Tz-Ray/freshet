@@ -39,7 +39,7 @@ runs in production also runs inside the simulator.
 ## Control plane
 
 Three or five coordinators replicate one small state machine through Raft: which runs exist, which worker owns each
-partition, and which partitions are finished. Everything that changes quickly (heartbeats, progress) stays in the
+partition, and which partitions are finished. Everything that changes quickly (who is alive, who holds what) stays in the
 leader's memory, because a new leader can relearn it within a second.
 
 Each assignment carries an **epoch** that rises by one whenever a partition changes hands. Workers ignore older epochs.

@@ -36,6 +36,12 @@ partition below. A release needs a durable save at `d`, and saves are never undo
 checkpoint beyond it exists, and rule 6 will find it. The same holds for the carry inside a checkpoint, because it was an
 outbox once.
 
+**It can always finish.** From every reachable state there is a way to the end that needs no luck beyond messages getting
+through. All three of rule 6, rule 8 and `kept` in empty messages are needed for this.
+
+These statements are proved in Lean 4 for any river, any number of owners and any order of events: see
+[proof/](../proof/README.md), which also says what the proof does not cover.
+
 ## Mistakes the simulator found
 
 Three earlier versions passed review by eye and failed in simulation. None gave a wrong answer; all of them stopped.

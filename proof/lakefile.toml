@@ -1,0 +1,10 @@
+name = "freshet-proof"
+version = "0.1.0"
+defaultTargets = ["Freshet"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+
+[[lean_lib]]
+name = "Freshet"
