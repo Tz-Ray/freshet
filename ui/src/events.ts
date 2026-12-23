@@ -45,6 +45,7 @@ export function describeChanges(before: Snapshot, after: Snapshot, everSeen: Rea
     }
     if (before.state === 'RUNNING' && after.state === 'COMPLETE') out.push('The run is complete.');
     if (before.state === 'RUNNING' && after.state === 'DIVERGED') out.push('The run diverged and was stopped.');
+    if (before.state === 'RUNNING' && after.state === 'CANCELLED') out.push('The run was cancelled.');
     return out;
 }
 

@@ -1,0 +1,16 @@
+# Only what the image build reads.
+*
+!.mvn/
+!mvnw
+!pom.xml
+!runtime/
+!simkit/
+!raft/
+!hydro/
+!engine/
+!node/
+!ui/
+!deploy/entrypoint.sh
+**/target/
+**/node_modules/
+ui/dist/

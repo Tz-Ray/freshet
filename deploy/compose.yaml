@@ -1,0 +1,118 @@
+# A whole cluster on one machine. Build the image first: docker build -t freshet:dev .
+name: freshet
+
+x-node: &node
+  image: ${FRESHET_IMAGE:-freshet:dev}
+  pull_policy: never
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 1g
+  depends_on:
+    postgres: { condition: service_healthy }
+  healthcheck:
+    test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/readyz"]
+    interval: 5s
+    timeout: 4s
+    retries: 12
+    start_period: 10s
+
+x-environment: &environment
+  FRESHET_COORDINATORS: coordinator-1=coordinator-1:7000:8080,coordinator-2=coordinator-2:7000:8080,coordinator-3=coordinator-3:7000:8080
+  FRESHET_DB_URL: jdbc:postgresql://postgres:5432/freshet
+  FRESHET_DB_USER: freshet
+  FRESHET_DB_PASSWORD: ${FRESHET_DB_PASSWORD:?copy deploy/.env.example to deploy/.env}
+
+# Nodes have no restart policy: one that stops by itself should be noticed, not papered over.
+services:
+  coordinator-1:
+    <<: *node
+    command: [coordinator]
+    environment: { <<: *environment, FRESHET_ID: coordinator-1 }
+    volumes: ["coordinator-1:/data"]
+    ports: ["127.0.0.1:8080:8080"]
+  coordinator-2:
+    <<: *node
+    command: [coordinator]
+    environment: { <<: *environment, FRESHET_ID: coordinator-2 }
+    volumes: ["coordinator-2:/data"]
+    ports: ["127.0.0.1:8081:8080"]
+  coordinator-3:
+    <<: *node
+    command: [coordinator]
+    environment: { <<: *environment, FRESHET_ID: coordinator-3 }
+    volumes: ["coordinator-3:/data"]
+    ports: ["127.0.0.1:8082:8080"]
+
+  worker-1:
+    <<: *node
+    command: [worker]
+    environment: { <<: *environment, FRESHET_ID: worker-1, FRESHET_ADVERTISE: "worker-1:7000" }
+  worker-2:
+    <<: *node
+    command: [worker]
+    environment: { <<: *environment, FRESHET_ID: worker-2, FRESHET_ADVERTISE: "worker-2:7000" }
+  worker-3:
+    <<: *node
+    command: [worker]
+    environment: { <<: *environment, FRESHET_ID: worker-3, FRESHET_ADVERTISE: "worker-3:7000" }
+  worker-4:
+    <<: *node
+    command: [worker]
+    environment: { <<: *environment, FRESHET_ID: worker-4, FRESHET_ADVERTISE: "worker-4:7000" }
+
+  postgres:
+    image: postgres:17.12-alpine3.25
+    environment:
+      POSTGRES_USER: freshet
+      POSTGRES_DB: freshet
+      POSTGRES_PASSWORD: ${FRESHET_DB_PASSWORD:?copy deploy/.env.example to deploy/.env}
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    shm_size: 128m
+    healthcheck:
+      # Over TCP: during first start a temporary server answers on the socket only.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, freshet, -d, freshet]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=7d"]
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:9090/-/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?copy deploy/.env.example to deploy/.env}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/freshet.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [prometheus]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+
+volumes:
+  coordinator-1:
+  coordinator-2:
+  coordinator-3:
+  postgres:
+  prometheus:
+  grafana:

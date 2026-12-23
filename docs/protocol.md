@@ -51,3 +51,17 @@ Three earlier versions passed review by eye and failed in simulation. None gave 
 | Rule 8 | The partition below finished and had nothing more to ask. The one above died before saving its end, was restarted, and waited at its window for a release nobody would send | 14 of 150 seeds |
 | Rule 6 | A slow former owner saved step 48 and let upstream drop everything before it, after the new owner had loaded step 8 | 10 of 150 seeds |
 | `kept` in empty messages | As above, but upstream had dropped *everything*, so there was no value to send and `kept` never travelled | 2 of 1500 seeds |
+
+## Mistakes the simulator could not see
+
+A simulation is only as harsh as its world. Reading the code again turned up these, and the simulated world now contains
+what it would have taken to find the first three. The last two have tests of their own.
+
+| What was wrong | What it did | Why the simulator missed it |
+|---|---|---|
+| A worker's turn was limited per partition, not in all | A worker with many partitions fell silent, was taken for dead, and handed its load to the next one, which did the same | Computing took no simulated time |
+| Nodes only ever died between two events | An answer that leaves before the disk has it looked harmless | Disk calls could not be interrupted |
+| Run names of three letters or fewer broke the heartbeats | The cluster stood still | All simulated names were longer |
+| A run was known by its name alone | After losing the coordinators' log but not the database, a new run could continue from another scenario's checkpoints | Runs had only one name and one scenario |
+| A failure in background work was swallowed | The node waited for ever for the result | Background work never failed |
+

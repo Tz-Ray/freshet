@@ -1,6 +1,6 @@
 /** The HTTP API as described in docs/api.md. */
 
-export type RunState = 'RUNNING' | 'COMPLETE' | 'DIVERGED';
+export type RunState = 'RUNNING' | 'COMPLETE' | 'DIVERGED' | 'CANCELLED';
 
 export interface Storm {
     depthMm: number;
@@ -143,20 +143,30 @@ export class Api {
      * is lost, or the leader has just died, this simply asks again.
      */
     async start(id: string, scenario: Scenario, attempts = 8, pauseMillis = 500): Promise<void> {
-        const body = JSON.stringify({ id, ...scenario });
+        await this.#post('api/runs', { id, ...scenario }, attempts, pauseMillis);
+    }
+
+    /** Cancels a run. One that has already ended stays as it is, so repeating this is harmless too. */
+    async cancel(id: string, attempts = 8, pauseMillis = 500): Promise<void> {
+        await this.#post(`api/runs/${encodeURIComponent(id)}/cancel`, {}, attempts, pauseMillis);
+    }
+
+    async chaos(node: string, action: 'kill' | 'restart'): Promise<void> {
+        await this.#post(`api/chaos/${encodeURIComponent(node)}/${action}`, {});
+    }
+
+    /** The server refuses a POST that does not say it is JSON, even an empty one. */
+    async #post(path: string, body: object, attempts = 1, pauseMillis = 0): Promise<void> {
+        const init = { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } };
         for (let left = attempts - 1; ; left--) {
             try {
-                await this.#request('api/runs', { method: 'POST', body, headers: { 'Content-Type': 'application/json' } });
+                await this.#request(path, init);
                 return;
             } catch (e) {
                 if (left <= 0 || !(e instanceof ApiError) || !e.temporary) throw e;
                 await new Promise((resolve) => setTimeout(resolve, pauseMillis));
             }
         }
-    }
-
-    async chaos(node: string, action: 'kill' | 'restart'): Promise<void> {
-        await this.#request(`api/chaos/${encodeURIComponent(node)}/${action}`, { method: 'POST' });
     }
 
     async #json<T>(path: string, timeout = this.#timeout): Promise<T> {

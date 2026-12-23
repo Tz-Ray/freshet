@@ -1,0 +1,216 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    shell: bash # with pipefail
+
+jobs:
+  java:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - run: ./mvnw -B -ntp verify
+      - name: Kill real processes
+        run: e2e/cluster.py kill # PostgreSQL's programs come with the runner
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: test-reports, path: "*/target/surefire-reports/", retention-days: 7 }
+
+  ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run: { working-directory: ui }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24.24.0, cache: npm, cache-dependency-path: ui/package-lock.json }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm run smoke
+
+  python:
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [civil]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run: { working-directory: "${{ matrix.project }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: { enable-cache: true, cache-dependency-glob: "${{ matrix.project }}/uv.lock" }
+      - if: matrix.project == 'civil'
+        name: Install LibreOffice, which recalculates the workbook
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libreoffice-calc && soffice --version
+      - run: uv sync --locked
+      - run: uv run ruff check . && uv run ruff format --check .
+      - run: uv run pytest -q -ra
+      - if: matrix.project == 'civil'
+        run: uv run freshet-pond --out "$RUNNER_TEMP/pond.xlsx"
+      - if: matrix.project == 'civil'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: pond, path: "${{ runner.temp }}/pond.xlsx", retention-days: 7 }
+
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Install elan
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/elan.tgz" \
+            https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz
+          echo "797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4  $RUNNER_TEMP/elan.tgz" | sha256sum --check
+          tar xzf "$RUNNER_TEMP/elan.tgz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain none
+          echo "$HOME/.elan/bin" >>"$GITHUB_PATH"
+      - run: proof/check.sh
+
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Install linters
+        run: |
+          fetch() { curl -fsSL --retry 3 -o "$1" "$3" && echo "$2  $1" | sha256sum --check; }
+          mkdir "$RUNNER_TEMP/bin" && cd "$RUNNER_TEMP/bin" && echo "$PWD" >>"$GITHUB_PATH"
+          github=https://github.com
+          fetch shellcheck.tgz 11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e \
+            $github/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.gz
+          fetch actionlint.tgz 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 \
+            $github/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          fetch kubeconform.tgz 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883 \
+            $github/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
+          fetch hadolint f6b18723466c74b16396a3d9a7018a7822592978a7246ddb6f4e2de1357706b3 \
+            $github/hadolint/hadolint/releases/download/v2.17.0/hadolint-linux-x86_64
+          tar xzf shellcheck.tgz --strip-components=1 shellcheck-v0.12.0/shellcheck
+          tar xzf actionlint.tgz actionlint
+          tar xzf kubeconform.tgz kubeconform
+          chmod +x hadolint
+      - run: actionlint
+      - run: hadolint Dockerfile
+      - run: shellcheck -x -P SCRIPTDIR deploy/*.sh deploy/k8s/*.sh
+      - name: Compose and Prometheus
+        run: |
+          docker compose --env-file deploy/.env.example -f deploy/compose.yaml config --quiet
+          docker run --rm --entrypoint promtool -v "$PWD/deploy/prometheus:/p:ro" prom/prometheus:v3.17.0 check config /p/prometheus.yml
+      - name: Kubernetes
+        run: |
+          echo password=unused >deploy/k8s/overlays/kind/.env
+          for dir in base overlays/kind; do
+            kubectl kustomize "deploy/k8s/$dir" | kubeconform -strict -summary -kubernetes-version 1.37.0
+          done
+
+  terraform:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run: { working-directory: deploy/terraform }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with: { terraform_version: 1.17.3, terraform_wrapper: false }
+      - run: terraform fmt -check -recursive -diff
+      - run: terraform init -backend=false -input=false -lockfile=readonly
+      - run: terraform validate
+      - run: terraform test
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: Scan the whole history
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/gitleaks.tgz" \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tgz" | sha256sum --check
+          tar xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --verbose .
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          tags: freshet:dev
+          outputs: type=docker,dest=${{ runner.temp }}/image.tar
+          provenance: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: image, path: "${{ runner.temp }}/image.tar", retention-days: 1, compression-level: 1 }
+
+  compose:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: image, path: "${{ runner.temp }}" }
+      - run: docker load --input "$RUNNER_TEMP/image.tar"
+      - run: cp deploy/.env.example deploy/.env
+      - run: docker compose -f deploy/compose.yaml up --detach --wait --wait-timeout 300
+      - run: deploy/chaos.sh
+      - if: failure()
+        run: docker compose -f deploy/compose.yaml logs --no-color --timestamps >"$RUNNER_TEMP/compose.log"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: compose-logs, path: "${{ runner.temp }}/compose.log", retention-days: 7 }
+
+  kind:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: image, path: "${{ runner.temp }}" }
+      - run: docker load --input "$RUNNER_TEMP/image.tar"
+      - name: Install kind
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/kind" https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
+          echo "aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  $RUNNER_TEMP/kind" | sha256sum --check
+          sudo install "$RUNNER_TEMP/kind" /usr/local/bin/kind
+      - run: deploy/k8s/kind-up.sh
+      - run: deploy/k8s/chaos.sh
+      - if: failure()
+        run: kind export logs --name freshet "$RUNNER_TEMP/kind-logs"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: kind-logs, path: "${{ runner.temp }}/kind-logs", retention-days: 7 }

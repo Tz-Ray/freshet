@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: freshet
+data:
+  FRESHET_COORDINATORS: "\
+    coordinator-0=coordinator-0.coordinators:7000:8080,\
+    coordinator-1=coordinator-1.coordinators:7000:8080,\
+    coordinator-2=coordinator-2.coordinators:7000:8080"
+  FRESHET_DB_URL: jdbc:postgresql://postgres:5432/freshet
+  FRESHET_DB_USER: freshet
+  FRESHET_DB_PASSWORD_FILE: /secrets/db/password
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: freshet
+automountServiceAccountToken: false

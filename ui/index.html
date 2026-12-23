@@ -73,7 +73,10 @@
     </section>
 
     <aside>
-        <section class="result" id="result" aria-live="polite" aria-label="Result"></section>
+        <section class="result" aria-label="Result">
+            <div id="result" aria-live="polite" tabindex="-1"></div>
+            <div id="cancel" hidden></div>
+        </section>
         <section class="machines" aria-label="Machines">
             <h2>Machines</h2>
             <p id="link" class="link" role="status"></p>

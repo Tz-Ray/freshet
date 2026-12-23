@@ -49,6 +49,28 @@ test('starting a run repeats itself, with the same id, through a leader change',
     assert.equal(never.calls.length, 3);
 });
 
+test('cancelling asks again through a leader change, but not for a run that is unknown', async () => {
+    const { api, calls } = scripted(() => json(503, { error: 'no leader' }), dead, () => json(200, { id: 'a b' }));
+    await api.cancel('a b', 5, 1);
+    assert.deepEqual(calls.map((c) => [c.init.method, c.url]), Array(3).fill(['POST', 'http://host/api/runs/a%20b/cancel']));
+    const unknown = scripted(() => json(404, { error: 'no such run' }));
+    await assert.rejects(unknown.api.cancel('x', 5, 1), (e: ApiError) => e.status === 404 && e.message === 'no such run');
+    assert.equal(unknown.calls.length, 1);
+});
+
+test('every POST says that it is JSON', async () => {
+    const { api, calls } = scripted(() => json(200, {}));
+    await api.start('x', DEFAULTS);
+    await api.cancel('x');
+    await api.chaos('worker-1', 'kill');
+    await api.chaos('worker-1', 'restart');
+    assert.equal(calls.length, 4);
+    for (const { url, init } of calls) {
+        assert.equal(init.method, 'POST');
+        assert.equal(new Headers(init.headers).get('Content-Type'), 'application/json', url);
+    }
+});
+
 test('a worker may report its partitions as a number or as a list', async () => {
     const { api } = scripted(() => json(200, { self: 'c1', leader: 'c1', term: 1, coordinators: ['c1'], workers: [{ id: 'w1', partitions: 3 }, { id: 'w2', partitions: [4, 5] }] }));
     assert.deepEqual((await api.cluster()).workers, [{ id: 'w1', partitions: 3 }, { id: 'w2', partitions: 2 }]);

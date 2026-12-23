@@ -195,6 +195,12 @@ function chaos(node, action) {
     return { ok: true };
 }
 
+function cancel(id) {
+    const r = runOf(id);
+    if (r.state === 'RUNNING') r.state = 'CANCELLED';
+    return { id };
+}
+
 function runOf(id) {
     const r = runs.get(id);
     if (!r) throw new HttpError(404, 'no such run');
@@ -288,6 +294,9 @@ async function answer(request, response) {
         response.end(JSON.stringify(value));
     };
     try {
+        // As the real server does, so that a page that forgets the header fails here first.
+        const type = (request.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+        if (request.method === 'POST' && type !== 'application/json') throw new HttpError(415, 'send Content-Type: application/json');
         const chaosPath = CHAOS && /^\/api\/chaos\/([^/]+)\/(kill|restart)$/.exec(url.pathname);
         if (chaosPath) {
             if (request.method !== 'POST') throw new HttpError(405, 'use POST');
@@ -296,6 +305,11 @@ async function answer(request, response) {
         if (url.pathname.startsWith('/api/')) {
             if (!leader && url.pathname !== '/api/cluster') throw new HttpError(503, 'no leader at the moment');
             if (request.method === 'POST' && url.pathname === '/api/runs') return json(202, submit(await body(request)));
+            const cancelled = /^\/api\/runs\/([^/]+)\/cancel$/.exec(url.pathname);
+            if (cancelled) {
+                if (request.method !== 'POST') throw new HttpError(405, 'use POST');
+                return json(200, cancel(decodeURIComponent(cancelled[1])));
+            }
             for (const [pattern, handler] of GET) {
                 const m = request.method === 'GET' && pattern.exec(url.pathname);
                 if (m) return json(200, handler(m.slice(1).map(decodeURIComponent), url.searchParams));

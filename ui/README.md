@@ -10,7 +10,8 @@ One page that shows a run while the cluster computes it, and lets you stop machi
 - **Machines.** Coordinators and workers. Where the cluster allows it, which is in `freshet dev`, each can be killed and
   restarted.
 - **The result.** The fingerprint of a finished run, compared with other runs of the same scenario. A diverged run is
-  announced across the whole page.
+  announced across the whole page. A run can be cancelled while it goes on, after a second question; what it had saved can
+  still be looked at, but it has no fingerprint and is compared with nothing.
 
 It is plain TypeScript without a framework and has no runtime dependencies. Nothing is loaded from other sites.
 
@@ -24,7 +25,7 @@ Node 24 or later. Run `npm ci` first.
 | `npm run mock` | A pretend cluster at http://localhost:8080, which also serves `dist/` |
 | `npm run dev` | The page with live reload. Passes `/api` on to `FRESHET_API`, by default http://localhost:8080: the mock or a real `freshet dev` |
 | `npm test` | Unit tests |
-| `npm run smoke` | Plays a whole story in a headless Chromium against the mock: kills, recovery, equal fingerprints. Needs a build. `CHROME` names the browser, `SMOKE_URL` tests a real `freshet dev` instead |
+| `npm run smoke` | Plays a whole story in a headless Chromium against the mock: kills, recovery, equal fingerprints, a cancelled run. Needs a build. `CHROME` names the browser, `SMOKE_URL` tests a real `freshet dev` instead |
 
 ## The mock
 
@@ -32,7 +33,8 @@ Node 24 or later. Run `npm ci` first.
 partitioning and the flood physics from the Java modules, computes the whole run at once in a thread, and then reveals it
 at the pace at which workers would. Killed workers lose what they had not saved, others take over from the last
 checkpoint, and without a majority of coordinators runs answer 503. So the page meets the same situations as with the real
-cluster, but the fingerprints are not the ones `freshet reference` prints.
+cluster, but the fingerprints are not the ones `freshet reference` prints. Like the real server it refuses a POST without
+`Content-Type: application/json`.
 
 It takes `PORT`, `MOCK_RATE`, `MOCK_WORKERS`, `MOCK_CHAOS=0` (machines cannot be killed) and `MOCK_DEMO=0` (starts without
 a run). A run whose name contains `diverge` diverges half way.

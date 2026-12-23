@@ -32,5 +32,6 @@ export function noMajority(nodes: Nodes): string {
     const all = nodes.coordinators.length;
     const down = nodes.coordinators.filter((id) => isRunning(nodes, id) === false).length;
     if (!down || all - down > all / 2) return '';
-    return `${down} of ${all} coordinators are down. Only a majority can choose a leader, so restart one.`;
+    const missing = Math.floor(all / 2) + 1 - (all - down);
+    return `${down} of ${all} coordinators are down. Only a majority can choose a leader, so restart ${missing > 1 ? `at least ${missing}` : 'one'}.`;
 }

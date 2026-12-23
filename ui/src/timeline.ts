@@ -236,7 +236,7 @@ export class Timeline {
         const px = this.#x(first + peak);
         const right = px < this.#width * 0.6;
         const whole = first + flows.length >= scenario.steps;
-        const text = `${whole ? 'Peak' : 'Highest so far'} ${formatNumber(highest)} m³/s at ${formatHours(hoursAt(first + peak, scenario.dtSeconds))}`;
+        const text = `${whole ? 'Peak' : 'Highest computed'} ${formatNumber(highest)} m³/s at ${formatHours(hoursAt(first + peak, scenario.dtSeconds))}`;
         add(svg('text', { x: px + (right ? 4 : -4), y: this.#y(highest) - 6, 'text-anchor': right ? 'start' : 'end', class: 'peak' }, text));
         this.#dot = svg('circle', { r: 4.5, class: 'now' });
         add(this.#dot);

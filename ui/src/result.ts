@@ -32,7 +32,7 @@ export function renderResult(session: Session, again: (run: RunDetail) => void):
         root.replaceChildren(
             h('h2', {}, `Running, ${percent}%`),
             h('p', {}, `${done} of ${plural(run.parts.length, 'partition')} finished. `, movesText(moves, 'so far')),
-            h('p', { class: 'quiet' }, 'A fingerprint of all the flows appears here when the last one is.'),
+            h('p', { class: 'quiet' }, 'The fingerprint of all the flows appears here at the end.'),
         );
         return;
     }
@@ -40,6 +40,15 @@ export function renderResult(session: Session, again: (run: RunDetail) => void):
         root.replaceChildren(
             h('h2', { class: 'bad' }, 'Diverged'),
             h('p', {}, 'No fingerprint. Two machines computed different values for the same step, so nothing this run produced can be trusted.'),
+        );
+        return;
+    }
+    if (run.state === 'CANCELLED') {
+        root.replaceChildren(
+            h('h2', {}, `Cancelled at ${percent}%`),
+            h('p', {}, `${done} of ${plural(run.parts.length, 'partition')} finished. `, movesText(moves, 'until then')),
+            h('p', {}, 'There is no fingerprint, because that takes all the flows. Those that were saved can still be looked at.'),
+            h('p', { class: 'actions' }, button('Run it again', () => again(run))),
         );
         return;
     }

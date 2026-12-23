@@ -30,7 +30,8 @@ test('says when too few coordinators are left to choose a leader', () => {
     nodes = withRunning(nodes, 'c1', false);
     assert.equal(noMajority(nodes), '', 'two of three can still choose one');
     nodes = withRunning(nodes, 'c3', false);
-    assert.match(noMajority(nodes), /^2 of 3 coordinators are down\./);
+    assert.match(noMajority(nodes), /^2 of 3 coordinators are down\..* restart one\.$/);
+    assert.match(noMajority(withRunning(nodes, 'c2', false)), /^3 of 3 coordinators are down\..* restart at least 2\.$/);
     nodes = withRunning(nodes, 'c1', true);
     assert.equal(noMajority(nodes), '');
     assert.equal(cluster.killable![0]!.running, true, 'the answer itself is left alone');

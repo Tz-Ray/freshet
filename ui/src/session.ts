@@ -39,11 +39,12 @@ export class Session {
 
     readonly #since = Date.now();
     #lastAnswer: number | null = null;
-    /** When a node was last killed or restarted from here. */
+    /** When something was last killed, restarted or cancelled from here. */
     #actedAt = 0;
     /** What the server said instead of an answer, or '' if it said nothing. */
     refusal = '';
     #snapshot: Snapshot | null = null;
+    #workersListed = false;
     #wantedGauge = -1;
     #gaugeSteps = -1;
     #loadingRiver = false;
@@ -81,21 +82,22 @@ export class Session {
             this.api.cluster(),
             id ? this.api.run(id) : Promise.resolve(null),
         ]);
-        // An answer to a question asked before the last kill would bring the dead back for a moment.
-        if (cluster.status === 'fulfilled' && askedAt >= this.#actedAt) {
+        // An answer to a question asked before the last kill or cancellation would undo it for a moment.
+        const current = askedAt >= this.#actedAt;
+        if (cluster.status === 'fulfilled' && current) {
             // Only a leader knows the workers. Without one, those it last named are the best guess.
             const { leader, workers } = cluster.value;
             this.cluster = { ...cluster.value, workers: leader ? workers : (this.cluster?.workers ?? []) };
             this.nodes = nodesOf(cluster.value);
         }
-        if (runs.status === 'fulfilled') this.runs = runs.value;
+        if (runs.status === 'fulfilled' && current) this.runs = runs.value;
         if (runs.status === 'fulfilled' && cluster.status === 'fulfilled' && run.status === 'fulfilled') {
             this.#lastAnswer = Date.now();
         }
         const failed = [cluster, runs].find((r) => r.status === 'rejected')?.reason;
         this.refusal = failed instanceof ApiError && failed.status ? failed.message : '';
         if (id === this.runId) {
-            if (run.status === 'fulfilled' && run.value) this.#onRun(run.value);
+            if (run.status === 'fulfilled' && run.value && current) this.#onRun(run.value);
             else if (run.status === 'rejected' && run.reason instanceof ApiError && run.reason.status === 404) this.select('');
         }
         this.#narrate();
@@ -153,6 +155,12 @@ export class Session {
         await this.poll();
     }
 
+    async cancel(id: string): Promise<void> {
+        await this.api.cancel(id);
+        this.#actedAt = performance.now();
+        await this.poll();
+    }
+
     /** Every worker there is or was, as far as this page knows. */
     get workers(): string[] {
         const names = [...this.workersSeen, ...(this.cluster?.workers.map((w) => w.id) ?? []), ...killableWorkers(this.nodes)];
@@ -206,6 +214,9 @@ export class Session {
         const before = this.#snapshot;
         // A new leader takes a moment to hear from its workers. An empty list then means "not known yet", not "all dead".
         if (before && before.leader !== now.leader && !now.workers.length) now.workers = before.workers;
+        // A page opened while there is no leader learns of the workers later. That is no news about them.
+        if (before && !this.#workersListed) before.workers = now.workers;
+        if (now.workers.length) this.#workersListed = true;
         if (before) for (const text of describeChanges(before, now, this.workersSeen)) this.note(text);
         for (const w of now.workers) this.workersSeen.add(w);
         this.#snapshot = now;

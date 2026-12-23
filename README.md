@@ -15,6 +15,8 @@ Needs Java 21 and Node 24.
 java -jar node/target/freshet.jar dev
 ```
 
+![The live map just after worker-1 was killed: its three pieces of the river network have gone to the other machines](docs/images/map.png)
+
 Open http://localhost:8080, start a storm, and kill machines while it runs. When the run ends, compare its fingerprint
 with the one-thread answer:
 
@@ -43,16 +45,18 @@ comparison of two 64-bit numbers.
 
 | Check | What it covers | Result |
 |---|---|---|
-| Simulation | The production code for Raft and the engine, in a simulated world: messages are lost, repeated, delayed and reordered, writes that were not synced vanish or tear, and nodes crash all the time. A failing run can be replayed from its seed | 4,000 floods, 95,069 crashes, no wrong answer, none stuck |
+| Simulation | The production code for Raft and the engine, in a simulated world: messages are lost, repeated, delayed and reordered, writes that were not synced vanish, and nodes crash all the time, even in the middle of a disk call. A failing run can be replayed from its seed | 5,000 floods, 130,389 crashes, no wrong answer, none stuck |
 | Sabotage | The same tests against deliberately broken disks and stores, to see that they notice | Noticed |
-| Linearizability | Every client-visible history of the Raft log | 1,500 runs, 27,147 crashes, no violation |
+| Linearizability | Every client-visible history of the Raft log | 5,000 runs, 113,314 crashes, no violation |
+| Journal | Every bit of a log file flipped, one at a time, and every way to cut it short | Repaired after a crash, refused after damage |
 | Proof | A model of the recovery protocol in Lean 4: values are always right, nothing needed is lost, a run can always finish | [Checked by Lean's kernel](proof/README.md) |
 | Real processes | `kill -9` on workers and leaders, with real sockets, files and PostgreSQL | [e2e/cluster.py](e2e/cluster.py); fingerprints equal |
 | Hydrology | Published textbook examples and closed-form solutions; water in equals water out to one part in 10<sup>9</sup> | Pass |
 
-The simulator found three ways for a run to hang that reading the code had not. The
-[protocol page](docs/protocol.md#mistakes-the-simulator-found) describes them, and the proof shows that each of the three
-fixes is necessary.
+The simulator found three ways for a run to hang that reading the code had not. Later, two careful readings found several
+that the simulator could not see, because its world was kinder than the real one. Both lists are on the
+[protocol page](docs/protocol.md#mistakes-the-simulator-found). The proof shows that the fixes for the first three are
+necessary.
 
 ## What it is not
 
@@ -67,7 +71,6 @@ fixes is necessary.
 | Directory | |
 |---|---|
 | [civil/](civil/README.md) | A stormwater detention basin designed in an Excel workbook, in live formulas, checked cell by cell against an independent calculation |
-| [forecast/](forecast/README.md) | A neural network that predicts the flow of real rivers from weather, on USGS and Daymet data, against simple baselines |
 
 ## Tests
 

@@ -1,4 +1,5 @@
 import { Api } from './api.ts';
+import { CancelControl } from './cancel.ts';
 import { byId, h, placeTip, setText } from './dom.ts';
 import { StartForm } from './form.ts';
 import { Machines } from './machines.ts';
@@ -45,6 +46,7 @@ const session = new Session(new Api(), (what, moved) => {
         for (const p of moved ?? []) map.pulse(p, now);
         machines.render();
         renderResult(session, (run) => void again(run.scenario));
+        cancelling.render();
         renderChrome();
         renderWave();
         renderLegend();
@@ -75,6 +77,7 @@ const machines = new Machines(session, slotOf, (worker) => {
     highlightWorker = worker;
     redraw();
 });
+const cancelling = new CancelControl(session);
 const form = new StartForm((id, scenario) => session.start(id, scenario));
 
 function gaugeOf(reach: number): number {
@@ -142,6 +145,14 @@ function highlight(river: River): ReadonlySet<number> | null {
     return mine.length ? new Set(mine) : null;
 }
 
+const running = () => session.run?.state === 'RUNNING';
+
+/** The step at which playing ends. A run that was cancelled or diverged gets no further than it got. */
+function lastStep(): number {
+    const { run, reach } = session;
+    return run?.state === 'RUNNING' ? run.scenario.steps - 1 : Math.max(0, reach.farthest - 1);
+}
+
 let before = performance.now();
 function frame(now: number): void {
     const elapsed = Math.min(500, now - before); // after a pause in the background, playback goes on where it was
@@ -151,7 +162,7 @@ function frame(now: number): void {
         const { steps } = run.scenario;
         const next = advance(step, elapsed, steps / PLAY_SECONDS, Math.max(0, session.reach.farthest - 1));
         if (next !== step) moveTo(next);
-        if (next >= steps - 1) {
+        if (next >= lastStep()) {
             playing = false;
             renderChrome();
         }
@@ -174,30 +185,33 @@ function renderWave(): void {
     timeline.update(session.ledger, slotOf, ownerless);
 }
 
+/** What is missing from a run that has ended will stay missing. */
+const yet = () => (running() ? ' yet' : '');
+
 function renderClock(): void {
     const { run, gauge, reach } = session;
     let text = '';
-    if (run && run.state === 'RUNNING') {
+    if (run?.state === 'RUNNING' || run?.state === 'CANCELLED') {
         const at = (s: number) => formatHours(hoursAt(s - 1, run.scenario.dtSeconds));
-        text = reach.farthest === 0 ? 'Nothing computed yet'
-            : reach.everywhere === 0 ? `Headwaters computed to ${at(reach.farthest)}, the outlet not yet`
+        text = reach.farthest === 0 ? `Nothing computed${yet()}`
+            : reach.everywhere === 0 ? `Headwaters computed to ${at(reach.farthest)}, the outlet not${running() ? ' yet' : ' at all'}`
             : `Computed everywhere to ${at(reach.everywhere)}${reach.farthest > reach.everywhere ? `, farthest to ${at(reach.farthest)}` : ''}`;
-        if (playing && step >= reach.farthest - 1 && reach.farthest > 0) text += '. Waiting for more';
+        if (running() && playing && step >= reach.farthest - 1 && reach.farthest > 0) text += '. Waiting for more';
     } else if (session.ledger?.spans.some((spans) => spans[0]?.worker === null)) {
         text = 'Grey bars: computed before this page was watching';
     }
     setText(byId('reached'), text);
     const flow = gauge ? timeline.flowNow : null;
     const saved = session.river ? (session.ledger?.saved[session.river.partition[selected]] ?? 0) : 0;
-    setText(gaugeNow, flow !== null ? `${formatNumber(flow)} m³/s now` : !gauge ? '' : saved > step ? 'not loaded yet' : 'not computed yet');
+    setText(gaugeNow, flow !== null ? `${formatNumber(flow)} m³/s now` : !gauge ? '' : saved > step ? 'not loaded yet' : `not computed${yet()}`);
 }
 
 function renderChrome(): void {
-    const { runs, run, runId, freshness, lastAnswer, river, riverError, refusal, nodes } = session;
+    const { runs, runId, freshness, lastAnswer, river, riverError, refusal, nodes } = session;
     const play = byId<HTMLButtonElement>('play');
-    const atEnd = !!run && step >= run.scenario.steps - 1;
-    setText(play, playing ? 'Pause' : atEnd ? 'Play again' : 'Play');
-    play.disabled = !river;
+    const end = lastStep();
+    setText(play, playing ? 'Pause' : end > 0 && step >= end ? 'Play again' : 'Play');
+    play.disabled = !river || end <= 0;
 
     const choice = byId<HTMLSelectElement>('run-select');
     const wanted = (runs ?? []).map((r) => `${r.id} ${r.state}`).join('\n');
@@ -233,22 +247,22 @@ function renderLegend(): void {
     const { river, ledger, run } = session;
     const box = byId<HTMLElement>('legend');
     if (!river || !run) return;
-    const waiting = !!ledger && Math.min(...ledger.saved) < run.scenario.steps;
-    const thin = `Thin: not computed up to this time yet${session.freshness === 'live' ? '' : ', or not loaded'}`;
-    const notYet = waiting ? [h('p', {}, h('span', { class: 'thread' }), thin)] : [];
+    const partial = !!ledger && Math.min(...ledger.saved) < run.scenario.steps;
+    const thin = `Thin: not computed up to this time${yet()}${session.freshness === 'live' ? '' : ', or not loaded'}`;
+    const missing = partial ? [h('p', {}, h('span', { class: 'thread' }), thin)] : [];
     if (colourBy === 'flow') {
         const every = run.scenario.gaugeEvery;
         box.replaceChildren(
-            h('p', {}, '0', h('span', { class: 'bar' }), `100%: the reach's own highest flow${waiting ? ' so far' : ''}, at least ${LEAST_FULL_FLOW} m³/s per km²`),
+            h('p', {}, '0', h('span', { class: 'bar' }), `100%: the reach's own highest flow${!partial ? '' : running() ? ' so far' : ' computed'}, at least ${LEAST_FULL_FLOW} m³/s per km²`),
             ...(every > 1 ? [h('p', {}, `One reach in ${every} is gauged; the others take the colour of the next gauge downstream`)] : []),
-            ...notYet,
+            ...missing,
         );
     } else {
         box.replaceChildren(
             h('p', {}, h('span', { class: 'cut' }), 'Flow passes from one partition to the next'),
             ...(slots.names.some((w) => slotOf(w) < 0) ? [h('p', {}, h('span', { class: 'dot' }), 'Seventh worker and later, told apart by name')] : []),
             ...(run.parts.some((_, p) => ownerless(p)) ? [h('p', {}, h('span', { class: 'dashes' }), 'No machine at the moment')] : []),
-            ...notYet,
+            ...missing,
         );
     }
 }
@@ -276,8 +290,8 @@ function renderGaugeTitle(): void {
     const p = river.partition[selected];
     const g = gaugeOf(selected);
     const who = owner(p);
-    const did = { RUNNING: 'computed', COMPLETE: 'finished', DIVERGED: 'last held' }[session.run?.state ?? 'RUNNING'];
-    const worker = who.alive ? `${did} by ${who.name}` : 'waiting for a machine';
+    const did = { RUNNING: 'computed', COMPLETE: 'finished', DIVERGED: 'last held', CANCELLED: 'last held' }[session.run?.state ?? 'RUNNING'];
+    const worker = who.alive ? `${did} by ${who.name}` : running() ? 'waiting for a machine' : 'never handed out';
     setText(gaugeDetail, [
         selected === river.outlet ? 'the outlet, ' : '',
         `drains ${formatNumber(river.drainage[selected])} km², partition ${p}, ${worker}`,
@@ -318,7 +332,7 @@ canvas.addEventListener('pointermove', (e) => {
     const known = g >= 0 && step < ledger.saved[river.partition[g]];
     const flow = known ? frames.flow(g, step) : NaN;
     mapTip.replaceChildren(
-        h('strong', {}, Number.isNaN(flow) ? 'Not computed yet' : `${formatNumber(flow)} m³/s`),
+        h('strong', {}, Number.isNaN(flow) ? `Not computed${yet()}` : `${formatNumber(flow)} m³/s`),
         h('div', {}, `Reach ${river.id[i]}, drains ${formatNumber(river.drainage[i])} km²`),
         h('div', {}, `Partition ${river.partition[i]}, ${owner(river.partition[i]).name || 'no machine'}`),
     );
@@ -368,7 +382,7 @@ byId<HTMLSelectElement>('run-select').addEventListener('change', (e) => {
 });
 byId('play').addEventListener('click', () => {
     playing = !playing;
-    if (playing && session.run && step >= session.run.scenario.steps - 1) moveTo(0);
+    if (playing && step >= lastStep()) moveTo(0);
     renderChrome();
 });
 for (const radio of document.querySelectorAll<HTMLInputElement>('input[name=colour]')) {

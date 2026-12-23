@@ -1,0 +1,53 @@
+# The randomized cluster tests with seeds nobody has tried before. Without a first seed, each day has its own block.
+name: long simulation
+
+on:
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: How many seeds
+        default: "20000"
+      first_seed:
+        description: First seed; empty for today's block
+
+permissions:
+  contents: read
+
+concurrency:
+  group: long-simulation
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # with pipefail
+
+jobs:
+  seeds:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - name: Test
+        env:
+          SEEDS: ${{ inputs.seeds }}
+          FIRST: ${{ inputs.first_seed }}
+        run: |
+          day=$(($(date -u +%s) / 86400))
+          first=${FIRST:-$((day * SEEDS))}
+          echo "Seeds $first to $((first + SEEDS - 1))" | tee -a "$GITHUB_STEP_SUMMARY"
+          ./mvnw -B -ntp -pl raft,engine -am test -Dfreshet.seeds="$SEEDS" -Dfreshet.firstSeed="$first"
+      - name: Failing seeds
+        if: failure()
+        run: |
+          {
+            grep -hoE '[0-9]+ seeds failed: \[[^]]*\]' {raft,engine}/target/surefire-reports/*.txt | sort -u ||
+              echo "The tests failed for another reason than a seed. See the log."
+            echo
+            echo "Reproduce one with: ./mvnw -pl raft,engine -am test -Dfreshet.seeds=1 -Dfreshet.firstSeed=<seed>"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: seed-reports, path: "*/target/surefire-reports/", retention-days: 30 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Part, RunDetail } from '../src/api.ts';
+import type { Part, RunDetail, RunState } from '../src/api.ts';
 import { describeChanges, handovers, list, type Snapshot } from '../src/events.ts';
 import { Ledger } from '../src/ledger.ts';
 import { compareRuns, DEFAULTS, freeName, groupDigits } from '../src/scenario.ts';
@@ -31,6 +31,14 @@ test('says nothing when nothing changed, or when another run is shown', () => {
     const parts = [part('w1', 1)];
     assert.deepEqual(describeChanges(at({ parts }), at({ parts }), new Set()), []);
     assert.deepEqual(describeChanges(at({ parts }), at({ run: 'other', parts: [part('w2', 9)] }), new Set()), []);
+});
+
+test('tells how a run ended, once', () => {
+    const told = (before: RunState, after: RunState) => describeChanges(at({ state: before }), at({ state: after }), new Set());
+    assert.deepEqual(told('RUNNING', 'COMPLETE'), ['The run is complete.']);
+    assert.deepEqual(told('RUNNING', 'DIVERGED'), ['The run diverged and was stopped.']);
+    assert.deepEqual(told('RUNNING', 'CANCELLED'), ['The run was cancelled.']);
+    assert.deepEqual(told('CANCELLED', 'CANCELLED'), []);
 });
 
 test('counts handovers, not the first assignment', () => {
@@ -72,10 +80,12 @@ test('compares fingerprints only between runs that must agree', () => {
         run('wrong', { fingerprint: 'bbbbbbbbbbbbbbbb' }),
         run('other storm', { scenario: { ...DEFAULTS, storm: { ...DEFAULTS.storm, depthMm: 50 } }, fingerprint: 'cccccccccccccccc' }),
         run('unfinished', { state: 'RUNNING', fingerprint: null }),
+        run('cancelled', { state: 'CANCELLED', fingerprint: null }),
     ];
     const { same, different } = compareRuns(run('a'), others);
     assert.deepEqual(same.map((r) => r.id), ['same', 'split differently']);
     assert.deepEqual(different.map((r) => r.id), ['wrong']);
+    assert.deepEqual(compareRuns(run('b', { state: 'CANCELLED', fingerprint: null }), others), { same: [], different: [] });
 });
 
 test('suggests a free name and groups digits', () => {

@@ -1,0 +1,10 @@
+# For a throwaway cluster on one machine. kind-up.sh writes .env, which git ignores.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: freshet
+resources:
+  - ../../base
+  - postgres.yaml
+secretGenerator:
+  - name: freshet-db
+    envs: [.env]

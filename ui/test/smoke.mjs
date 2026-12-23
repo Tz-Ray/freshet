@@ -1,5 +1,6 @@
 // Plays the story of the page in a headless Chromium: a run survives a killed worker and a killed leader, a second one
-// gives the same fingerprint, a lost majority can be repaired from the page, and a diverged run is announced.
+// gives the same fingerprint, a lost majority can be repaired from the page, a third run is cancelled with the keyboard,
+// and a diverged run is announced.
 //
 //   npm run build && npm run smoke
 //
@@ -97,17 +98,22 @@ async function openPage(browser, url) {
             await new Promise((resolve) => setTimeout(resolve, 50));
         }
     };
+    const press = async (key) => {
+        const [code, text] = { Enter: [13, '\r'], Escape: [27], Tab: [9] }[key];
+        await send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key, code: key, windowsVirtualKeyCode: code, text });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code });
+    };
     await send('Page.navigate', { url });
-    return { send, evaluate, until };
+    return { send, evaluate, until, press };
 }
 
 const text = (id) => `(document.getElementById('${id}')?.innerText ?? '')`;
 const button = (name) => `[...document.querySelectorAll('button')].find((b) => (b.ariaLabel ?? b.innerText) === '${name}')`;
-const begin = (id) => `(() => {
+const begin = (id, reaches = 600) => `(() => {
     ${button('Start a run')}.click();
     const form = document.querySelector('#start form');
     form.elements.id.value = '${id}';
-    form.elements.reaches.value = 600;
+    form.elements.reaches.value = ${reaches};
     form.requestSubmit();
 })()`;
 const killLeader = `(() => {
@@ -123,7 +129,7 @@ const COLOURS = `(() => {
 
 async function story(browser, url, mocked) {
     const page = await openPage(browser, url);
-    const { evaluate, until, send } = page;
+    const { evaluate, until, send, press } = page;
     const id = `smoke-${Date.now().toString(36)}`;
     await until('the cluster is listed with its leader', `/leader, term/.test(${text('machines')}) && !!${button('Kill worker-1')}`);
     await evaluate(begin(id));
@@ -150,6 +156,30 @@ async function story(browser, url, mocked) {
     await evaluate(`${button(`Restart ${second}`)}.click()`);
     await until('the cluster recovers', `/leader, term/.test(${text('machines')}) && ${text('link')} === ''`);
     await evaluate(`${button(`Restart ${first}`)}.click()`);
+
+    const third = `${id}-cancelled`;
+    const focused = (name) => `document.activeElement === ${button(name)}`;
+    await evaluate(begin(third, 4000));
+    await until('a third run reaches the outlet', `/Running, [1-9]/.test(${text('result')}) && !!document.querySelector('#gauge .flow')`);
+    await evaluate(`${button('Cancel this run')}.focus()`);
+    await press('Enter');
+    await until('cancelling asks first, with the focus on the harmless answer',
+        `${text('cancel')}.includes('Cancel ${third}?') && ${focused('Keep it running')}`);
+    await press('Escape');
+    await until('Escape goes back', focused('Cancel this run'));
+    await press('Enter');
+    await press('Tab');
+    await until('the other answer is one Tab further', focused(`Cancel ${third}`));
+    if (!await evaluate(`/Running/.test(${text('result')})`)) failures.push('the run ended before it was cancelled');
+    await press('Enter');
+    await until('the run is cancelled and the focus moves to what came of it',
+        `/^Cancelled at \\d+%/.test(${text('result')}) && document.activeElement.id === 'result' && document.getElementById('cancel').hidden`);
+    await until('the log and the list of runs say so',
+        `${text('log')}.includes('The run was cancelled.') && ${text('run-select')}.includes('${third}, cancelled')`);
+    await until('what was saved is still drawn', `${COLOURS} > 20 && !!document.querySelector('#gauge .flow')`);
+    if (await evaluate(`!!document.querySelector('.fingerprint') || !document.getElementById('alarm').hidden`)) {
+        failures.push('a cancelled run looks like a result or like an error');
+    }
 
     if (mocked) {
         await evaluate(begin('diverge'));
