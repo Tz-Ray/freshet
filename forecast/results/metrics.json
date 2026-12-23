@@ -1,0 +1,3537 @@
+{
+ "period": {
+  "name": "test",
+  "start": "2005-10-01",
+  "end": "2020-09-30"
+ },
+ "trained_on": {
+  "start": "1980-10-01",
+  "end": "2000-09-30"
+ },
+ "input_days": [
+  271,
+  365
+ ],
+ "basins": 60,
+ "data_sha256": "1f4562dab5d0da47ed3096acdb2efdbd51f9dd09ad4302e1f605ebeaf021d312",
+ "config": {
+  "hidden": 128,
+  "dropout": 0.2,
+  "learning_rate": 0.001,
+  "batch": 32,
+  "epochs": 30
+ },
+ "experiments": {
+  "known": {
+   "methods": {
+    "network": {
+     "runs": 5,
+     "nse": [
+      0.628,
+      0.762,
+      0.823
+     ],
+     "kge": [
+      0.657,
+      0.784,
+      0.842
+     ],
+     "peak_bias": [
+      -18.589,
+      -8.861,
+      0.849
+     ],
+     "median_nse_of_each_run": [
+      0.741,
+      0.753,
+      0.754,
+      0.755,
+      0.743
+     ],
+     "median_kge_of_each_run": [
+      0.778,
+      0.795,
+      0.75,
+      0.768,
+      0.772
+     ],
+     "basins_with_negative_nse": 3
+    },
+    "bucket": {
+     "runs": 5,
+     "nse": [
+      0.575,
+      0.675,
+      0.761
+     ],
+     "kge": [
+      0.581,
+      0.745,
+      0.824
+     ],
+     "peak_bias": [
+      -17.331,
+      -8.274,
+      0.502
+     ],
+     "median_nse_of_each_run": [
+      0.665,
+      0.669,
+      0.677,
+      0.661,
+      0.666
+     ],
+     "median_kge_of_each_run": [
+      0.746,
+      0.75,
+      0.752,
+      0.746,
+      0.732
+     ],
+     "basins_with_negative_nse": 4,
+     "basins_beating_network": {
+      "nse": 13,
+      "kge": 18
+     },
+     "basins_beating_each_network_run_nse": [
+      17,
+      14,
+      19,
+      18,
+      18
+     ],
+     "network_nse_minus_this": [
+      0.07,
+      0.037,
+      0.093
+     ]
+    },
+    "ridge": {
+     "runs": 1,
+     "nse": [
+      0.472,
+      0.545,
+      0.617
+     ],
+     "kge": [
+      0.466,
+      0.592,
+      0.681
+     ],
+     "peak_bias": [
+      -45.888,
+      -40.248,
+      -30.434
+     ],
+     "median_nse_of_each_run": [
+      0.545
+     ],
+     "median_kge_of_each_run": [
+      0.592
+     ],
+     "basins_with_negative_nse": 2,
+     "basins_beating_network": {
+      "nse": 4,
+      "kge": 7
+     },
+     "basins_beating_each_network_run_nse": [
+      5,
+      3,
+      7,
+      8,
+      5
+     ],
+     "network_nse_minus_this": [
+      0.185,
+      0.158,
+      0.211
+     ]
+    },
+    "climatology": {
+     "runs": 1,
+     "nse": [
+      0.024,
+      0.129,
+      0.285
+     ],
+     "kge": [
+      -0.106,
+      0.106,
+      0.415
+     ],
+     "peak_bias": [
+      -79.42,
+      -71.354,
+      -50.102
+     ],
+     "median_nse_of_each_run": [
+      0.129
+     ],
+     "median_kge_of_each_run": [
+      0.106
+     ],
+     "basins_with_negative_nse": 8,
+     "basins_beating_network": {
+      "nse": 1,
+      "kge": 1
+     },
+     "basins_beating_each_network_run_nse": [
+      1,
+      1,
+      1,
+      2,
+      2
+     ],
+     "network_nse_minus_this": [
+      0.532,
+      0.46,
+      0.614
+     ]
+    }
+   },
+   "by_climate": {
+    "wet": {
+     "basins": 36,
+     "median_nse": {
+      "network": 0.774,
+      "bucket": 0.705,
+      "ridge": 0.569,
+      "climatology": 0.128
+     }
+    },
+    "dry": {
+     "basins": 16,
+     "median_nse": {
+      "network": 0.588,
+      "bucket": 0.546,
+      "ridge": 0.359,
+      "climatology": 0.055
+     }
+    },
+    "snowy": {
+     "basins": 8,
+     "median_nse": {
+      "network": 0.868,
+      "bucket": 0.755,
+      "ridge": 0.58,
+      "climatology": 0.553
+     }
+    }
+   }
+  },
+  "unseen": {
+   "methods": {
+    "network": {
+     "runs": 3,
+     "nse": [
+      0.221,
+      0.463,
+      0.673
+     ],
+     "kge": [
+      0.226,
+      0.466,
+      0.621
+     ],
+     "peak_bias": [
+      -37.631,
+      -9.182,
+      15.495
+     ],
+     "median_nse_of_each_run": [
+      0.453,
+      0.478,
+      0.451
+     ],
+     "median_kge_of_each_run": [
+      0.438,
+      0.434,
+      0.451
+     ],
+     "basins_with_negative_nse": 9
+    },
+    "bucket": {
+     "runs": 5,
+     "nse": [
+      0.092,
+      0.438,
+      0.615
+     ],
+     "kge": [
+      0.248,
+      0.466,
+      0.583
+     ],
+     "peak_bias": [
+      -33.433,
+      -11.875,
+      26.798
+     ],
+     "median_nse_of_each_run": [
+      0.428,
+      0.442,
+      0.432,
+      0.436,
+      0.439
+     ],
+     "median_kge_of_each_run": [
+      0.475,
+      0.459,
+      0.473,
+      0.468,
+      0.47
+     ],
+     "basins_with_negative_nse": 13,
+     "basins_beating_network": {
+      "nse": 24,
+      "kge": 25
+     },
+     "basins_beating_each_network_run_nse": [
+      28,
+      28,
+      29
+     ],
+     "network_nse_minus_this": [
+      0.018,
+      -0.015,
+      0.142
+     ]
+    },
+    "ridge": {
+     "runs": 1,
+     "nse": [
+      0.163,
+      0.276,
+      0.392
+     ],
+     "kge": [
+      0.11,
+      0.268,
+      0.407
+     ],
+     "peak_bias": [
+      -72.928,
+      -62.888,
+      -37.614
+     ],
+     "median_nse_of_each_run": [
+      0.276
+     ],
+     "median_kge_of_each_run": [
+      0.268
+     ],
+     "basins_with_negative_nse": 9,
+     "basins_beating_network": {
+      "nse": 14,
+      "kge": 12
+     },
+     "basins_beating_each_network_run_nse": [
+      14,
+      14,
+      16
+     ],
+     "network_nse_minus_this": [
+      0.231,
+      0.158,
+      0.27
+     ]
+    },
+    "climatology": {
+     "runs": 1,
+     "nse": [
+      -0.139,
+      -0.013,
+      0.064
+     ],
+     "kge": [
+      -0.274,
+      -0.146,
+      0.115
+     ],
+     "peak_bias": [
+      -83.744,
+      -71.549,
+      -52.396
+     ],
+     "median_nse_of_each_run": [
+      -0.013
+     ],
+     "median_kge_of_each_run": [
+      -0.146
+     ],
+     "basins_with_negative_nse": 33,
+     "basins_beating_network": {
+      "nse": 8,
+      "kge": 10
+     },
+     "basins_beating_each_network_run_nse": [
+      9,
+      9,
+      9
+     ],
+     "network_nse_minus_this": [
+      0.438,
+      0.349,
+      0.643
+     ]
+    }
+   },
+   "by_climate": {
+    "wet": {
+     "basins": 36,
+     "median_nse": {
+      "network": 0.568,
+      "bucket": 0.545,
+      "ridge": 0.359,
+      "climatology": 0.006
+     }
+    },
+    "dry": {
+     "basins": 16,
+     "median_nse": {
+      "network": 0.173,
+      "bucket": 0.114,
+      "ridge": 0.074,
+      "climatology": -0.111
+     }
+    },
+    "snowy": {
+     "basins": 8,
+     "median_nse": {
+      "network": 0.769,
+      "bucket": 0.487,
+      "ridge": 0.302,
+      "climatology": 0.262
+     }
+    }
+   }
+  }
+ },
+ "per_basin_columns": [
+  "nse",
+  "kge",
+  "peak_bias"
+ ],
+ "per_basin": [
+  {
+   "site": "01022500",
+   "name": "Narraguagus River at Cherryfield, Maine",
+   "group": "wet",
+   "aridity": 0.46,
+   "snow_fraction": 0.21,
+   "flow_over_rain": 0.56,
+   "known": {
+    "network": [
+     0.792,
+     0.868,
+     0.747
+    ],
+    "bucket": [
+     0.738,
+     0.803,
+     -9.944
+    ],
+    "ridge": [
+     0.616,
+     0.608,
+     -42.907
+    ],
+    "climatology": [
+     0.172,
+     0.193,
+     -63.636
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.354,
+     0.501,
+     47.642
+    ],
+    "bucket": [
+     0.369,
+     0.548,
+     38.426
+    ],
+    "ridge": [
+     0.419,
+     0.466,
+     -49.833
+    ],
+    "climatology": [
+     0.095,
+     0.271,
+     -51.107
+    ]
+   }
+  },
+  {
+   "site": "01031500",
+   "name": "Piscataquis River near Dover-Foxcroft, Maine",
+   "group": "wet",
+   "aridity": 0.51,
+   "snow_fraction": 0.27,
+   "flow_over_rain": 0.63,
+   "known": {
+    "network": [
+     0.822,
+     0.824,
+     -15.122
+    ],
+    "bucket": [
+     0.675,
+     0.794,
+     -7.046
+    ],
+    "ridge": [
+     0.53,
+     0.573,
+     -42.75
+    ],
+    "climatology": [
+     0.227,
+     0.273,
+     -61.992
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.435,
+     0.283,
+     -62.523
+    ],
+    "bucket": [
+     0.696,
+     0.718,
+     -22.036
+    ],
+    "ridge": [
+     0.277,
+     0.247,
+     -71.799
+    ],
+    "climatology": [
+     0.152,
+     0.115,
+     -71.732
+    ]
+   }
+  },
+  {
+   "site": "01073000",
+   "name": "OYSTER RIVER NEAR DURHAM, NH",
+   "group": "wet",
+   "aridity": 0.58,
+   "snow_fraction": 0.13,
+   "flow_over_rain": 0.5,
+   "known": {
+    "network": [
+     0.836,
+     0.833,
+     -7.9
+    ],
+    "bucket": [
+     0.814,
+     0.824,
+     0.598
+    ],
+    "ridge": [
+     0.612,
+     0.617,
+     -35.275
+    ],
+    "climatology": [
+     0.127,
+     0.093,
+     -71.966
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.715,
+     0.619,
+     -23.609
+    ],
+    "bucket": [
+     0.803,
+     0.775,
+     5.129
+    ],
+    "ridge": [
+     0.391,
+     0.307,
+     -64.385
+    ],
+    "climatology": [
+     -0.002,
+     0.149,
+     -54.925
+    ]
+   }
+  },
+  {
+   "site": "01350000",
+   "name": "SCHOHARIE CREEK AT PRATTSVILLE NY",
+   "group": "wet",
+   "aridity": 0.56,
+   "snow_fraction": 0.19,
+   "flow_over_rain": 0.61,
+   "known": {
+    "network": [
+     0.582,
+     0.647,
+     -19.536
+    ],
+    "bucket": [
+     0.611,
+     0.724,
+     -9.658
+    ],
+    "ridge": [
+     0.483,
+     0.507,
+     -38.722
+    ],
+    "climatology": [
+     0.024,
+     -0.085,
+     -76.25
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.464,
+     0.451,
+     -40.719
+    ],
+    "bucket": [
+     0.553,
+     0.554,
+     -32.105
+    ],
+    "ridge": [
+     0.215,
+     0.124,
+     -76.114
+    ],
+    "climatology": [
+     0.024,
+     -0.142,
+     -82.87
+    ]
+   }
+  },
+  {
+   "site": "01439500",
+   "name": "Bush Kill at Shoemakers, PA",
+   "group": "wet",
+   "aridity": 0.61,
+   "snow_fraction": 0.12,
+   "flow_over_rain": 0.55,
+   "known": {
+    "network": [
+     0.784,
+     0.891,
+     5.863
+    ],
+    "bucket": [
+     0.765,
+     0.879,
+     1.987
+    ],
+    "ridge": [
+     0.645,
+     0.652,
+     -37.782
+    ],
+    "climatology": [
+     0.018,
+     0.019,
+     -71.168
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.671,
+     0.789,
+     18.602
+    ],
+    "bucket": [
+     0.314,
+     0.535,
+     49.533
+    ],
+    "ridge": [
+     0.527,
+     0.46,
+     -51.516
+    ],
+    "climatology": [
+     -0.034,
+     0.078,
+     -60.026
+    ]
+   }
+  },
+  {
+   "site": "01491000",
+   "name": "CHOPTANK RIVER NEAR GREENSBORO, MD",
+   "group": "wet",
+   "aridity": 0.77,
+   "snow_fraction": 0.03,
+   "flow_over_rain": 0.35,
+   "known": {
+    "network": [
+     0.678,
+     0.759,
+     -11.382
+    ],
+    "bucket": [
+     0.725,
+     0.788,
+     -12.759
+    ],
+    "ridge": [
+     0.516,
+     0.522,
+     -44.164
+    ],
+    "climatology": [
+     -0.011,
+     -0.106,
+     -75.534
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.672,
+     0.655,
+     -15.917
+    ],
+    "bucket": [
+     0.368,
+     0.465,
+     28.369
+    ],
+    "ridge": [
+     0.458,
+     0.404,
+     -57.88
+    ],
+    "climatology": [
+     -0.06,
+     -0.092,
+     -71.272
+    ]
+   }
+  },
+  {
+   "site": "02018000",
+   "name": "CRAIG CREEK AT PARR, VA",
+   "group": "wet",
+   "aridity": 0.88,
+   "snow_fraction": 0.06,
+   "flow_over_rain": 0.41,
+   "known": {
+    "network": [
+     0.72,
+     0.803,
+     16.789
+    ],
+    "bucket": [
+     0.684,
+     0.724,
+     -2.53
+    ],
+    "ridge": [
+     0.519,
+     0.576,
+     -35.367
+    ],
+    "climatology": [
+     0.086,
+     0.028,
+     -80.03
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.772,
+     0.78,
+     -6.076
+    ],
+    "bucket": [
+     0.76,
+     0.74,
+     -11.335
+    ],
+    "ridge": [
+     0.391,
+     0.302,
+     -68.141
+    ],
+    "climatology": [
+     -0.331,
+     -0.286,
+     -62.005
+    ]
+   }
+  },
+  {
+   "site": "02177000",
+   "name": "CHATTOOGA RIVER NEAR CLAYTON, GA",
+   "group": "wet",
+   "aridity": 0.58,
+   "snow_fraction": 0.02,
+   "flow_over_rain": 0.63,
+   "known": {
+    "network": [
+     0.851,
+     0.885,
+     -5.7
+    ],
+    "bucket": [
+     0.795,
+     0.826,
+     -8.118
+    ],
+    "ridge": [
+     0.759,
+     0.772,
+     -25.561
+    ],
+    "climatology": [
+     0.081,
+     0.025,
+     -70.998
+    ]
+   },
+   "unseen": {
+    "network": [
+     -0.077,
+     0.273,
+     71.603
+    ],
+    "bucket": [
+     0.328,
+     0.529,
+     42.911
+    ],
+    "ridge": [
+     0.692,
+     0.818,
+     -18.798
+    ],
+    "climatology": [
+     -0.13,
+     0.114,
+     -71.325
+    ]
+   }
+  },
+  {
+   "site": "02231000",
+   "name": "ST. MARYS RIVER NEAR MACCLENNY, FL",
+   "group": "wet",
+   "aridity": 0.88,
+   "snow_fraction": 0.0,
+   "flow_over_rain": 0.2,
+   "known": {
+    "network": [
+     0.831,
+     0.787,
+     -18.274
+    ],
+    "bucket": [
+     0.866,
+     0.792,
+     -21.237
+    ],
+    "ridge": [
+     0.52,
+     0.468,
+     -45.198
+    ],
+    "climatology": [
+     -0.04,
+     -0.23,
+     -80.613
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.709,
+     0.514,
+     -14.966
+    ],
+    "bucket": [
+     0.536,
+     0.262,
+     4.001
+    ],
+    "ridge": [
+     0.208,
+     0.28,
+     -8.811
+    ],
+    "climatology": [
+     0.012,
+     -0.149,
+     -80.989
+    ]
+   }
+  },
+  {
+   "site": "02296500",
+   "name": "CHARLIE CREEK NEAR GARDNER FL",
+   "group": "dry",
+   "aridity": 1.02,
+   "snow_fraction": 0.0,
+   "flow_over_rain": 0.17,
+   "known": {
+    "network": [
+     0.705,
+     0.833,
+     1.155
+    ],
+    "bucket": [
+     0.644,
+     0.73,
+     7.326
+    ],
+    "ridge": [
+     0.568,
+     0.552,
+     -40.213
+    ],
+    "climatology": [
+     0.15,
+     0.086,
+     -74.157
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.551,
+     0.525,
+     -35.578
+    ],
+    "bucket": [
+     0.182,
+     0.235,
+     32.266
+    ],
+    "ridge": [
+     0.117,
+     0.497,
+     -0.396
+    ],
+    "climatology": [
+     -0.103,
+     -0.203,
+     -73.646
+    ]
+   }
+  },
+  {
+   "site": "02361000",
+   "name": "CHOCTAWHATCHEE RIVER NEAR NEWTON, AL.",
+   "group": "wet",
+   "aridity": 0.83,
+   "snow_fraction": 0.0,
+   "flow_over_rain": 0.31,
+   "known": {
+    "network": [
+     0.473,
+     0.587,
+     36.99
+    ],
+    "bucket": [
+     0.393,
+     0.442,
+     39.523
+    ],
+    "ridge": [
+     0.621,
+     0.67,
+     -16.041
+    ],
+    "climatology": [
+     0.07,
+     0.06,
+     -73.586
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.452,
+     0.585,
+     37.526
+    ],
+    "bucket": [
+     0.445,
+     0.478,
+     30.03
+    ],
+    "ridge": [
+     0.576,
+     0.633,
+     -7.712
+    ],
+    "climatology": [
+     -0.094,
+     -0.066,
+     -65.883
+    ]
+   }
+  },
+  {
+   "site": "02479300",
+   "name": "RED CREEK AT VESTRY, MS",
+   "group": "wet",
+   "aridity": 0.69,
+   "snow_fraction": 0.0,
+   "flow_over_rain": 0.38,
+   "known": {
+    "network": [
+     0.667,
+     0.792,
+     -7.487
+    ],
+    "bucket": [
+     0.655,
+     0.73,
+     -17.115
+    ],
+    "ridge": [
+     0.575,
+     0.634,
+     -31.438
+    ],
+    "climatology": [
+     0.011,
+     -0.096,
+     -78.523
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.568,
+     0.749,
+     1.916
+    ],
+    "bucket": [
+     0.562,
+     0.71,
+     5.555
+    ],
+    "ridge": [
+     0.396,
+     0.591,
+     -17.507
+    ],
+    "climatology": [
+     -0.015,
+     -0.177,
+     -83.372
+    ]
+   }
+  },
+  {
+   "site": "03015500",
+   "name": "Brokenstraw Creek at Youngsville, PA",
+   "group": "wet",
+   "aridity": 0.57,
+   "snow_fraction": 0.14,
+   "flow_over_rain": 0.58,
+   "known": {
+    "network": [
+     0.791,
+     0.876,
+     -4.388
+    ],
+    "bucket": [
+     0.748,
+     0.862,
+     2.692
+    ],
+    "ridge": [
+     0.562,
+     0.572,
+     -46.349
+    ],
+    "climatology": [
+     0.129,
+     0.054,
+     -77.544
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.546,
+     0.641,
+     0.313
+    ],
+    "bucket": [
+     0.686,
+     0.761,
+     -12.245
+    ],
+    "ridge": [
+     0.216,
+     0.143,
+     -65.076
+    ],
+    "climatology": [
+     0.109,
+     0.115,
+     -70.389
+    ]
+   }
+  },
+  {
+   "site": "03069500",
+   "name": "CHEAT RIVER NEAR PARSONS, WV",
+   "group": "wet",
+   "aridity": 0.59,
+   "snow_fraction": 0.09,
+   "flow_over_rain": 0.69,
+   "known": {
+    "network": [
+     0.796,
+     0.859,
+     -6.357
+    ],
+    "bucket": [
+     0.704,
+     0.821,
+     2.487
+    ],
+    "ridge": [
+     0.608,
+     0.695,
+     -30.19
+    ],
+    "climatology": [
+     0.118,
+     0.078,
+     -75.259
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.688,
+     0.639,
+     -27.761
+    ],
+    "bucket": [
+     0.67,
+     0.579,
+     -36.328
+    ],
+    "ridge": [
+     0.37,
+     0.282,
+     -65.581
+    ],
+    "climatology": [
+     -0.078,
+     -0.169,
+     -86.996
+    ]
+   }
+  },
+  {
+   "site": "03281500",
+   "name": "SOUTH FORK KENTUCKY RIVER AT BOONEVILLE, KY",
+   "group": "wet",
+   "aridity": 0.72,
+   "snow_fraction": 0.04,
+   "flow_over_rain": 0.39,
+   "known": {
+    "network": [
+     0.77,
+     0.81,
+     -3.476
+    ],
+    "bucket": [
+     0.716,
+     0.755,
+     -11.311
+    ],
+    "ridge": [
+     0.588,
+     0.612,
+     -42.25
+    ],
+    "climatology": [
+     0.129,
+     0.07,
+     -81.839
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.641,
+     0.558,
+     6.054
+    ],
+    "bucket": [
+     0.624,
+     0.517,
+     -11.504
+    ],
+    "ridge": [
+     0.403,
+     0.299,
+     -64.487
+    ],
+    "climatology": [
+     -0.144,
+     -0.328,
+     -72.871
+    ]
+   }
+  },
+  {
+   "site": "03574500",
+   "name": "PAINT ROCK RIVER NEAR WOODVILLE AL",
+   "group": "wet",
+   "aridity": 0.71,
+   "snow_fraction": 0.01,
+   "flow_over_rain": 0.49,
+   "known": {
+    "network": [
+     0.778,
+     0.832,
+     -11.205
+    ],
+    "bucket": [
+     0.761,
+     0.845,
+     0.491
+    ],
+    "ridge": [
+     0.637,
+     0.675,
+     -26.62
+    ],
+    "climatology": [
+     0.14,
+     0.118,
+     -81.834
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.694,
+     0.629,
+     -34.981
+    ],
+    "bucket": [
+     0.691,
+     0.599,
+     -38.055
+    ],
+    "ridge": [
+     0.486,
+     0.414,
+     -62.917
+    ],
+    "climatology": [
+     0.044,
+     -0.136,
+     -81.627
+    ]
+   }
+  },
+  {
+   "site": "04045500",
+   "name": "TAHQUAMENON RIVER NEAR PARADISE, MI",
+   "group": "wet",
+   "aridity": 0.61,
+   "snow_fraction": 0.27,
+   "flow_over_rain": 0.43,
+   "known": {
+    "network": [
+     0.761,
+     0.707,
+     28.37
+    ],
+    "bucket": [
+     0.661,
+     0.646,
+     29.434
+    ],
+    "ridge": [
+     0.547,
+     0.595,
+     -44.901
+    ],
+    "climatology": [
+     0.414,
+     0.523,
+     -40.325
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.379,
+     0.465,
+     10.732
+    ],
+    "bucket": [
+     -1.114,
+     -0.143,
+     128.31
+    ],
+    "ridge": [
+     0.017,
+     0.272,
+     -41.789
+    ],
+    "climatology": [
+     0.131,
+     0.019,
+     -72.082
+    ]
+   }
+  },
+  {
+   "site": "04074950",
+   "name": "WOLF RIVER AT LANGLADE, WI",
+   "group": "wet",
+   "aridity": 0.69,
+   "snow_fraction": 0.15,
+   "flow_over_rain": 0.38,
+   "known": {
+    "network": [
+     0.651,
+     0.788,
+     24.658
+    ],
+    "bucket": [
+     0.707,
+     0.827,
+     19.301
+    ],
+    "ridge": [
+     0.611,
+     0.625,
+     -30.07
+    ],
+    "climatology": [
+     0.253,
+     0.248,
+     -48.774
+    ]
+   },
+   "unseen": {
+    "network": [
+     -6.098,
+     -1.302,
+     254.024
+    ],
+    "bucket": [
+     -2.311,
+     -0.418,
+     162.115
+    ],
+    "ridge": [
+     0.313,
+     0.47,
+     -37.543
+    ],
+    "climatology": [
+     -0.443,
+     0.384,
+     9.339
+    ]
+   }
+  },
+  {
+   "site": "04122500",
+   "name": "PERE MARQUETTE RIVER AT SCOTTVILLE, MI",
+   "group": "wet",
+   "aridity": 0.73,
+   "snow_fraction": 0.14,
+   "flow_over_rain": 0.45,
+   "known": {
+    "network": [
+     0.47,
+     0.673,
+     24.32
+    ],
+    "bucket": [
+     -1.147,
+     0.109,
+     64.793
+    ],
+    "ridge": [
+     0.459,
+     0.694,
+     -17.469
+    ],
+    "climatology": [
+     0.284,
+     0.29,
+     -48.821
+    ]
+   },
+   "unseen": {
+    "network": [
+     -2.804,
+     -0.583,
+     130.037
+    ],
+    "bucket": [
+     -5.82,
+     -1.199,
+     187.128
+    ],
+    "ridge": [
+     0.355,
+     0.696,
+     -6.178
+    ],
+    "climatology": [
+     -0.067,
+     0.207,
+     -50.685
+    ]
+   }
+  },
+  {
+   "site": "05362000",
+   "name": "JUMP RIVER AT SHELDON, WI",
+   "group": "wet",
+   "aridity": 0.72,
+   "snow_fraction": 0.13,
+   "flow_over_rain": 0.38,
+   "known": {
+    "network": [
+     0.678,
+     0.702,
+     -14.069
+    ],
+    "bucket": [
+     0.631,
+     0.799,
+     -7.783
+    ],
+    "ridge": [
+     0.429,
+     0.473,
+     -50.172
+    ],
+    "climatology": [
+     0.157,
+     0.139,
+     -66.483
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.315,
+     0.215,
+     -70.915
+    ],
+    "bucket": [
+     0.483,
+     0.499,
+     -32.881
+    ],
+    "ridge": [
+     0.225,
+     0.138,
+     -75.586
+    ],
+    "climatology": [
+     0.096,
+     -0.039,
+     -84.297
+    ]
+   }
+  },
+  {
+   "site": "05454000",
+   "name": "Rapid Creek near Iowa City, IA",
+   "group": "wet",
+   "aridity": 0.82,
+   "snow_fraction": 0.07,
+   "flow_over_rain": 0.28,
+   "known": {
+    "network": [
+     0.539,
+     0.573,
+     -27.355
+    ],
+    "bucket": [
+     0.351,
+     0.556,
+     -13.074
+    ],
+    "ridge": [
+     0.267,
+     0.195,
+     -69.122
+    ],
+    "climatology": [
+     0.011,
+     -0.253,
+     -90.531
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.433,
+     0.468,
+     -38.258
+    ],
+    "bucket": [
+     0.423,
+     0.402,
+     -41.677
+    ],
+    "ridge": [
+     0.199,
+     0.089,
+     -74.251
+    ],
+    "climatology": [
+     0.005,
+     -0.239,
+     -88.272
+    ]
+   }
+  },
+  {
+   "site": "05501000",
+   "name": "North River at Palmyra, MO",
+   "group": "wet",
+   "aridity": 0.86,
+   "snow_fraction": 0.06,
+   "flow_over_rain": 0.31,
+   "known": {
+    "network": [
+     0.713,
+     0.55,
+     -6.777
+    ],
+    "bucket": [
+     0.613,
+     0.258,
+     9.094
+    ],
+    "ridge": [
+     0.517,
+     0.474,
+     -35.596
+    ],
+    "climatology": [
+     0.01,
+     -0.242,
+     -90.147
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.666,
+     0.562,
+     -31.639
+    ],
+    "bucket": [
+     0.568,
+     0.467,
+     -43.204
+    ],
+    "ridge": [
+     0.265,
+     0.178,
+     -78.161
+    ],
+    "climatology": [
+     0.01,
+     -0.271,
+     -92.045
+    ]
+   }
+  },
+  {
+   "site": "06311000",
+   "name": "NORTH FORK POWDER RIVER NEAR HAZELTON, WY",
+   "group": "snowy",
+   "aridity": 0.84,
+   "snow_fraction": 0.46,
+   "flow_over_rain": 0.46,
+   "known": {
+    "network": [
+     0.729,
+     0.761,
+     -21.359
+    ],
+    "bucket": [
+     0.748,
+     0.862,
+     -8.43
+    ],
+    "ridge": [
+     0.571,
+     0.589,
+     -48.583
+    ],
+    "climatology": [
+     0.559,
+     0.622,
+     -51.214
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.236,
+     0.064,
+     -75.713
+    ],
+    "bucket": [
+     0.612,
+     0.459,
+     -47.514
+    ],
+    "ridge": [
+     0.33,
+     0.118,
+     -73.434
+    ],
+    "climatology": [
+     -0.071,
+     -0.251,
+     -96.128
+    ]
+   }
+  },
+  {
+   "site": "06350000",
+   "name": "CANNONBALL RIVER AT REGENT, ND",
+   "group": "dry",
+   "aridity": 1.57,
+   "snow_fraction": 0.13,
+   "flow_over_rain": 0.05,
+   "known": {
+    "network": [
+     0.241,
+     0.16,
+     -62.141
+    ],
+    "bucket": [
+     0.153,
+     0.291,
+     -48.034
+    ],
+    "ridge": [
+     0.07,
+     -0.086,
+     -82.482
+    ],
+    "climatology": [
+     0.035,
+     -0.186,
+     -90.471
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.081,
+     -0.325,
+     -78.981
+    ],
+    "bucket": [
+     -0.284,
+     -1.253,
+     -31.952
+    ],
+    "ridge": [
+     -0.024,
+     -0.733,
+     -99.904
+    ],
+    "climatology": [
+     -0.068,
+     -1.216,
+     -86.927
+    ]
+   }
+  },
+  {
+   "site": "06409000",
+   "name": "CASTLE CR ABOVE DEERFIELD RES NEAR HILL CITY, SD",
+   "group": "wet",
+   "aridity": 0.87,
+   "snow_fraction": 0.22,
+   "flow_over_rain": 0.11,
+   "known": {
+    "network": [
+     0.319,
+     0.407,
+     -28.101
+    ],
+    "bucket": [
+     0.459,
+     0.59,
+     -4.472
+    ],
+    "ridge": [
+     0.155,
+     0.362,
+     -34.926
+    ],
+    "climatology": [
+     0.197,
+     0.194,
+     -55.069
+    ]
+   },
+   "unseen": {
+    "network": [
+     -531.393,
+     -19.499,
+     1655.686
+    ],
+    "bucket": [
+     -87.8,
+     -6.966,
+     634.514
+    ],
+    "ridge": [
+     -67.237,
+     -3.777,
+     222.399
+    ],
+    "climatology": [
+     -1.19,
+     -0.186,
+     -74.005
+    ]
+   }
+  },
+  {
+   "site": "06447500",
+   "name": "LITTLE WHITE RIVER NEAR MARTIN, SD",
+   "group": "dry",
+   "aridity": 1.34,
+   "snow_fraction": 0.13,
+   "flow_over_rain": 0.05,
+   "known": {
+    "network": [
+     0.23,
+     0.558,
+     3.43
+    ],
+    "bucket": [
+     0.201,
+     0.32,
+     -27.922
+    ],
+    "ridge": [
+     0.184,
+     0.099,
+     -72.704
+    ],
+    "climatology": [
+     0.099,
+     -0.007,
+     -79.474
+    ]
+   },
+   "unseen": {
+    "network": [
+     -7.058,
+     -1.54,
+     211.953
+    ],
+    "bucket": [
+     -8.886,
+     -2.226,
+     231.651
+    ],
+    "ridge": [
+     -6.054,
+     -2.398,
+     55.352
+    ],
+    "climatology": [
+     -0.371,
+     -0.457,
+     -64.523
+    ]
+   }
+  },
+  {
+   "site": "06622700",
+   "name": "NORTH BRUSH CREEK NEAR SARATOGA, WY",
+   "group": "snowy",
+   "aridity": 0.77,
+   "snow_fraction": 0.49,
+   "flow_over_rain": 0.74,
+   "known": {
+    "network": [
+     0.888,
+     0.862,
+     -19.941
+    ],
+    "bucket": [
+     0.851,
+     0.85,
+     -15.552
+    ],
+    "ridge": [
+     0.523,
+     0.513,
+     -58.576
+    ],
+    "climatology": [
+     0.547,
+     0.545,
+     -58.154
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.803,
+     0.732,
+     -26.287
+    ],
+    "bucket": [
+     0.403,
+     0.274,
+     -61.337
+    ],
+    "ridge": [
+     0.372,
+     0.33,
+     -71.601
+    ],
+    "climatology": [
+     0.475,
+     0.487,
+     -56.132
+    ]
+   }
+  },
+  {
+   "site": "06878000",
+   "name": "CHAPMAN C NR CHAPMAN, KS",
+   "group": "dry",
+   "aridity": 1.03,
+   "snow_fraction": 0.05,
+   "flow_over_rain": 0.13,
+   "known": {
+    "network": [
+     0.555,
+     0.627,
+     -32.967
+    ],
+    "bucket": [
+     0.582,
+     0.454,
+     -37.1
+    ],
+    "ridge": [
+     0.299,
+     0.234,
+     -70.025
+    ],
+    "climatology": [
+     0.028,
+     -0.187,
+     -88.88
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.423,
+     0.547,
+     9.34
+    ],
+    "bucket": [
+     0.463,
+     -0.021,
+     -1.995
+    ],
+    "ridge": [
+     0.228,
+     -0.149,
+     -61.687
+    ],
+    "climatology": [
+     -0.028,
+     -0.285,
+     -83.414
+    ]
+   }
+  },
+  {
+   "site": "06885500",
+   "name": "BLACK VERMILLION R NR FRANKFORT, KS",
+   "group": "wet",
+   "aridity": 0.98,
+   "snow_fraction": 0.05,
+   "flow_over_rain": 0.21,
+   "known": {
+    "network": [
+     0.688,
+     0.692,
+     -28.054
+    ],
+    "bucket": [
+     0.562,
+     0.429,
+     -19.606
+    ],
+    "ridge": [
+     0.477,
+     0.429,
+     -40.153
+    ],
+    "climatology": [
+     0.009,
+     -0.197,
+     -88.322
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.506,
+     0.374,
+     -56.073
+    ],
+    "bucket": [
+     0.515,
+     0.381,
+     -35.798
+    ],
+    "ridge": [
+     0.278,
+     0.163,
+     -72.957
+    ],
+    "climatology": [
+     0.013,
+     -0.268,
+     -92.171
+    ]
+   }
+  },
+  {
+   "site": "07056000",
+   "name": "Buffalo River near St. Joe, AR",
+   "group": "wet",
+   "aridity": 0.83,
+   "snow_fraction": 0.02,
+   "flow_over_rain": 0.39,
+   "known": {
+    "network": [
+     0.712,
+     0.784,
+     3.074
+    ],
+    "bucket": [
+     0.779,
+     0.708,
+     7.222
+    ],
+    "ridge": [
+     0.53,
+     0.526,
+     -28.247
+    ],
+    "climatology": [
+     0.048,
+     -0.107,
+     -86.88
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.678,
+     0.713,
+     -7.292
+    ],
+    "bucket": [
+     0.77,
+     0.778,
+     -2.499
+    ],
+    "ridge": [
+     0.364,
+     0.27,
+     -66.92
+    ],
+    "climatology": [
+     0.047,
+     -0.148,
+     -88.084
+    ]
+   }
+  },
+  {
+   "site": "07066000",
+   "name": "Jacks Fork at Eminence, MO",
+   "group": "wet",
+   "aridity": 0.8,
+   "snow_fraction": 0.03,
+   "flow_over_rain": 0.4,
+   "known": {
+    "network": [
+     0.793,
+     0.797,
+     -9.019
+    ],
+    "bucket": [
+     0.806,
+     0.827,
+     -6.135
+    ],
+    "ridge": [
+     0.496,
+     0.445,
+     -48.642
+    ],
+    "climatology": [
+     0.056,
+     -0.107,
+     -85.313
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.702,
+     0.744,
+     -9.951
+    ],
+    "bucket": [
+     0.667,
+     0.7,
+     26.536
+    ],
+    "ridge": [
+     0.441,
+     0.388,
+     -56.926
+    ],
+    "climatology": [
+     0.045,
+     -0.061,
+     -83.83
+    ]
+   }
+  },
+  {
+   "site": "07083000",
+   "name": "HALFMOON CREEK NEAR MALTA, CO",
+   "group": "snowy",
+   "aridity": 0.78,
+   "snow_fraction": 0.5,
+   "flow_over_rain": 0.94,
+   "known": {
+    "network": [
+     0.922,
+     0.932,
+     -8.704
+    ],
+    "bucket": [
+     0.835,
+     0.908,
+     -10.9
+    ],
+    "ridge": [
+     0.687,
+     0.743,
+     -41.913
+    ],
+    "climatology": [
+     0.697,
+     0.776,
+     -38.363
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.811,
+     0.691,
+     -12.837
+    ],
+    "bucket": [
+     0.566,
+     0.483,
+     -50.798
+    ],
+    "ridge": [
+     0.457,
+     0.446,
+     -62.859
+    ],
+    "climatology": [
+     0.451,
+     0.418,
+     -19.727
+    ]
+   }
+  },
+  {
+   "site": "07197000",
+   "name": "Baron Fork at Eldon, OK",
+   "group": "wet",
+   "aridity": 0.79,
+   "snow_fraction": 0.01,
+   "flow_over_rain": 0.35,
+   "known": {
+    "network": [
+     0.737,
+     0.686,
+     -10.214
+    ],
+    "bucket": [
+     0.793,
+     0.639,
+     -1.119
+    ],
+    "ridge": [
+     0.45,
+     0.393,
+     -43.592
+    ],
+    "climatology": [
+     0.024,
+     -0.179,
+     -87.447
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.686,
+     0.572,
+     -5.653
+    ],
+    "bucket": [
+     0.763,
+     0.578,
+     5.298
+    ],
+    "ridge": [
+     0.379,
+     0.313,
+     -58.916
+    ],
+    "climatology": [
+     0.008,
+     -0.153,
+     -85.628
+    ]
+   }
+  },
+  {
+   "site": "08013000",
+   "name": "Calcasieu River nr Glenmora, LA",
+   "group": "wet",
+   "aridity": 0.74,
+   "snow_fraction": 0.0,
+   "flow_over_rain": 0.38,
+   "known": {
+    "network": [
+     0.466,
+     0.463,
+     -30.139
+    ],
+    "bucket": [
+     0.362,
+     0.494,
+     -5.534
+    ],
+    "ridge": [
+     0.336,
+     0.27,
+     -52.189
+    ],
+    "climatology": [
+     0.006,
+     -0.09,
+     -79.134
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.421,
+     0.378,
+     -35.98
+    ],
+    "bucket": [
+     -0.026,
+     0.303,
+     -6.291
+    ],
+    "ridge": [
+     0.151,
+     0.289,
+     -31.197
+    ],
+    "climatology": [
+     0.012,
+     -0.187,
+     -80.017
+    ]
+   }
+  },
+  {
+   "site": "08101000",
+   "name": "Cowhouse Ck at Pidcoke, TX",
+   "group": "dry",
+   "aridity": 1.5,
+   "snow_fraction": 0.01,
+   "flow_over_rain": 0.1,
+   "known": {
+    "network": [
+     -0.058,
+     -0.291,
+     36.951
+    ],
+    "bucket": [
+     -0.827,
+     -0.417,
+     43.215
+    ],
+    "ridge": [
+     0.206,
+     -0.076,
+     -38.833
+    ],
+    "climatology": [
+     -0.004,
+     -0.302,
+     -91.06
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.068,
+     -0.498,
+     23.411
+    ],
+    "bucket": [
+     0.045,
+     -0.568,
+     9.314
+    ],
+    "ridge": [
+     0.182,
+     -0.113,
+     -42.701
+    ],
+    "climatology": [
+     -0.011,
+     -0.409,
+     -83.716
+    ]
+   }
+  },
+  {
+   "site": "08171300",
+   "name": "Blanco Rv nr Kyle, TX",
+   "group": "dry",
+   "aridity": 1.4,
+   "snow_fraction": 0.0,
+   "flow_over_rain": 0.15,
+   "known": {
+    "network": [
+     0.131,
+     -0.09,
+     6.861
+    ],
+    "bucket": [
+     0.042,
+     -0.071,
+     -17.978
+    ],
+    "ridge": [
+     0.058,
+     -0.35,
+     -23.364
+    ],
+    "climatology": [
+     -0.001,
+     -0.386,
+     -83.838
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.117,
+     0.024,
+     -0.024
+    ],
+    "bucket": [
+     -0.044,
+     -0.409,
+     27.583
+    ],
+    "ridge": [
+     0.031,
+     -0.796,
+     -27.698
+    ],
+    "climatology": [
+     -0.001,
+     -0.367,
+     -91.127
+    ]
+   }
+  },
+  {
+   "site": "08195000",
+   "name": "Frio Rv at Concan, TX",
+   "group": "dry",
+   "aridity": 1.8,
+   "snow_fraction": 0.0,
+   "flow_over_rain": 0.21,
+   "known": {
+    "network": [
+     -0.057,
+     0.367,
+     38.811
+    ],
+    "bucket": [
+     -0.301,
+     -0.353,
+     49.491
+    ],
+    "ridge": [
+     -0.068,
+     0.08,
+     24.226
+    ],
+    "climatology": [
+     -0.074,
+     -0.469,
+     -76.65
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.244,
+     0.453,
+     15.269
+    ],
+    "bucket": [
+     -0.037,
+     0.437,
+     51.844
+    ],
+    "ridge": [
+     0.284,
+     0.449,
+     -18.835
+    ],
+    "climatology": [
+     -0.138,
+     -0.366,
+     -67.113
+    ]
+   }
+  },
+  {
+   "site": "08267500",
+   "name": "RIO HONDO NEAR VALDEZ, NM",
+   "group": "dry",
+   "aridity": 1.21,
+   "snow_fraction": 0.24,
+   "flow_over_rain": 0.75,
+   "known": {
+    "network": [
+     0.847,
+     0.902,
+     0.219
+    ],
+    "bucket": [
+     0.603,
+     0.775,
+     3.149
+    ],
+    "ridge": [
+     0.581,
+     0.752,
+     -30.995
+    ],
+    "climatology": [
+     0.467,
+     0.637,
+     -29.025
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.634,
+     0.48,
+     -45.744
+    ],
+    "bucket": [
+     0.383,
+     0.668,
+     -22.474
+    ],
+    "ridge": [
+     0.305,
+     0.201,
+     -74.714
+    ],
+    "climatology": [
+     0.516,
+     0.51,
+     -52.826
+    ]
+   }
+  },
+  {
+   "site": "08378500",
+   "name": "PECOS RIVER NEAR PECOS, NM",
+   "group": "dry",
+   "aridity": 1.25,
+   "snow_fraction": 0.17,
+   "flow_over_rain": 0.42,
+   "known": {
+    "network": [
+     0.72,
+     0.702,
+     9.366
+    ],
+    "bucket": [
+     0.541,
+     0.776,
+     -1.809
+    ],
+    "ridge": [
+     0.53,
+     0.727,
+     -33.837
+    ],
+    "climatology": [
+     0.074,
+     0.434,
+     -19.912
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.061,
+     0.319,
+     27.476
+    ],
+    "bucket": [
+     -1.528,
+     -0.404,
+     53.341
+    ],
+    "ridge": [
+     -0.185,
+     -0.185,
+     -63.117
+    ],
+    "climatology": [
+     -2.139,
+     -0.57,
+     20.495
+    ]
+   }
+  },
+  {
+   "site": "09081600",
+   "name": "CRYSTAL RIVER ABV AVALANCHE CRK, NEAR REDSTONE, CO",
+   "group": "snowy",
+   "aridity": 0.88,
+   "snow_fraction": 0.34,
+   "flow_over_rain": 0.99,
+   "known": {
+    "network": [
+     0.929,
+     0.901,
+     -15.343
+    ],
+    "bucket": [
+     0.735,
+     0.734,
+     -26.113
+    ],
+    "ridge": [
+     0.689,
+     0.735,
+     -45.268
+    ],
+    "climatology": [
+     0.676,
+     0.752,
+     -40.948
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.775,
+     0.869,
+     -1.104
+    ],
+    "bucket": [
+     0.468,
+     0.438,
+     -44.68
+    ],
+    "ridge": [
+     0.26,
+     0.135,
+     -76.936
+    ],
+    "climatology": [
+     0.542,
+     0.531,
+     -54.657
+    ]
+   }
+  },
+  {
+   "site": "09223000",
+   "name": "HAMS FORK BELOW POLE CREEK, NEAR FRONTIER, WY",
+   "group": "snowy",
+   "aridity": 0.95,
+   "snow_fraction": 0.52,
+   "flow_over_rain": 0.53,
+   "known": {
+    "network": [
+     0.901,
+     0.841,
+     -7.972
+    ],
+    "bucket": [
+     0.783,
+     0.826,
+     -8.673
+    ],
+    "ridge": [
+     0.669,
+     0.683,
+     -48.801
+    ],
+    "climatology": [
+     0.615,
+     0.722,
+     -44.341
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.855,
+     0.906,
+     8.045
+    ],
+    "bucket": [
+     0.523,
+     0.564,
+     -2.785
+    ],
+    "ridge": [
+     0.244,
+     0.198,
+     -25.433
+    ],
+    "climatology": [
+     -0.377,
+     -0.063,
+     8.388
+    ]
+   }
+  },
+  {
+   "site": "09352900",
+   "name": "VALLECITO CREEK NEAR BAYFIELD, CO.",
+   "group": "snowy",
+   "aridity": 0.69,
+   "snow_fraction": 0.37,
+   "flow_over_rain": 0.95,
+   "known": {
+    "network": [
+     0.839,
+     0.818,
+     -21.98
+    ],
+    "bucket": [
+     0.628,
+     0.68,
+     -29.83
+    ],
+    "ridge": [
+     0.59,
+     0.65,
+     -47.546
+    ],
+    "climatology": [
+     0.488,
+     0.64,
+     -42.823
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.762,
+     0.822,
+     -20.091
+    ],
+    "bucket": [
+     0.505,
+     0.572,
+     -35.088
+    ],
+    "ridge": [
+     0.274,
+     0.201,
+     -72.589
+    ],
+    "climatology": [
+     0.436,
+     0.661,
+     -42.526
+    ]
+   }
+  },
+  {
+   "site": "09447800",
+   "name": "BONITA CREEK NEAR MORENCI, AZ.",
+   "group": "dry",
+   "aridity": 3.22,
+   "snow_fraction": 0.0,
+   "flow_over_rain": 0.05,
+   "known": {
+    "network": [
+     -0.432,
+     -1.751,
+     2.154
+    ],
+    "bucket": [
+     -0.52,
+     -2.024,
+     -48.508
+    ],
+    "ridge": [
+     -0.372,
+     -1.833,
+     -25.403
+    ],
+    "climatology": [
+     -1.227,
+     -2.426,
+     6.3
+    ]
+   },
+   "unseen": {
+    "network": [
+     -7.949,
+     -6.735,
+     269.84
+    ],
+    "bucket": [
+     -29.494,
+     -15.783,
+     498.125
+    ],
+    "ridge": [
+     -750.435,
+     -125.18,
+     1119.396
+    ],
+    "climatology": [
+     -23.812,
+     -12.934,
+     291.61
+    ]
+   }
+  },
+  {
+   "site": "09510200",
+   "name": "SYCAMORE CREEK NEAR FORT MCDOWELL, AZ",
+   "group": "dry",
+   "aridity": 3.3,
+   "snow_fraction": 0.0,
+   "flow_over_rain": 0.14,
+   "known": {
+    "network": [
+     0.16,
+     0.478,
+     -12.417
+    ],
+    "bucket": [
+     0.023,
+     0.378,
+     -21.689
+    ],
+    "ridge": [
+     0.223,
+     -0.088,
+     -22.429
+    ],
+    "climatology": [
+     -0.001,
+     -0.248,
+     -79.402
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.262,
+     0.322,
+     -37.422
+    ],
+    "bucket": [
+     -0.111,
+     -1.248,
+     -19.922
+    ],
+    "ridge": [
+     0.019,
+     -0.5,
+     -96.834
+    ],
+    "climatology": [
+     0.009,
+     -0.382,
+     -94.409
+    ]
+   }
+  },
+  {
+   "site": "10234500",
+   "name": "BEAVER RIVER NEAR BEAVER, UT",
+   "group": "dry",
+   "aridity": 1.39,
+   "snow_fraction": 0.24,
+   "flow_over_rain": 0.45,
+   "known": {
+    "network": [
+     0.826,
+     0.824,
+     -5.201
+    ],
+    "bucket": [
+     0.702,
+     0.787,
+     -20.247
+    ],
+    "ridge": [
+     0.507,
+     0.681,
+     -44.355
+    ],
+    "climatology": [
+     0.29,
+     0.536,
+     -36.909
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.192,
+     0.311,
+     16.811
+    ],
+    "bucket": [
+     0.213,
+     0.529,
+     -29.648
+    ],
+    "ridge": [
+     0.395,
+     0.477,
+     -62.347
+    ],
+    "climatology": [
+     -12.52,
+     -3.015,
+     96.354
+    ]
+   }
+  },
+  {
+   "site": "10336660",
+   "name": "BLACKWOOD C NR TAHOE CITY CA",
+   "group": "snowy",
+   "aridity": 0.49,
+   "snow_fraction": 0.35,
+   "flow_over_rain": 0.99,
+   "known": {
+    "network": [
+     0.812,
+     0.773,
+     -23.813
+    ],
+    "bucket": [
+     0.762,
+     0.807,
+     -6.555
+    ],
+    "ridge": [
+     0.566,
+     0.604,
+     -45.688
+    ],
+    "climatology": [
+     0.32,
+     0.409,
+     -57.914
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.499,
+     0.365,
+     -48.773
+    ],
+    "bucket": [
+     0.357,
+     0.258,
+     -58.558
+    ],
+    "ridge": [
+     0.358,
+     0.273,
+     -68.179
+    ],
+    "climatology": [
+     0.088,
+     -0.078,
+     -86.047
+    ]
+   }
+  },
+  {
+   "site": "10343500",
+   "name": "SAGEHEN C NR TRUCKEE CA",
+   "group": "snowy",
+   "aridity": 0.6,
+   "snow_fraction": 0.44,
+   "flow_over_rain": 0.48,
+   "known": {
+    "network": [
+     0.848,
+     0.826,
+     6.361
+    ],
+    "bucket": [
+     0.674,
+     0.757,
+     -5.99
+    ],
+    "ridge": [
+     0.544,
+     0.567,
+     -47.137
+    ],
+    "climatology": [
+     0.224,
+     0.303,
+     -61.397
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.403,
+     0.23,
+     40.835
+    ],
+    "bucket": [
+     0.108,
+     0.026,
+     -21.967
+    ],
+    "ridge": [
+     0.167,
+     0.266,
+     -37.637
+    ],
+    "climatology": [
+     -3.226,
+     -1.641,
+     16.436
+    ]
+   }
+  },
+  {
+   "site": "10396000",
+   "name": "DONNER UND BLITZEN RIVER NR FRENCHGLEN OR",
+   "group": "dry",
+   "aridity": 1.62,
+   "snow_fraction": 0.17,
+   "flow_over_rain": 0.6,
+   "known": {
+    "network": [
+     0.764,
+     0.848,
+     -10.006
+    ],
+    "bucket": [
+     0.579,
+     0.679,
+     -13.64
+    ],
+    "ridge": [
+     0.564,
+     0.696,
+     -40.283
+    ],
+    "climatology": [
+     0.423,
+     0.544,
+     -48.535
+    ]
+   },
+   "unseen": {
+    "network": [
+     -0.099,
+     -0.112,
+     -64.157
+    ],
+    "bucket": [
+     0.543,
+     0.72,
+     -14.351
+    ],
+    "ridge": [
+     0.242,
+     0.152,
+     -76.262
+    ],
+    "climatology": [
+     -5.787,
+     -1.661,
+     65.471
+    ]
+   }
+  },
+  {
+   "site": "11098000",
+   "name": "ARROYO SECO NR PASADENA CA",
+   "group": "dry",
+   "aridity": 1.65,
+   "snow_fraction": 0.0,
+   "flow_over_rain": 0.37,
+   "known": {
+    "network": [
+     0.622,
+     0.66,
+     -16.616
+    ],
+    "bucket": [
+     0.597,
+     0.623,
+     -5.265
+    ],
+    "ridge": [
+     0.418,
+     0.555,
+     31.486
+    ],
+    "climatology": [
+     -0.327,
+     -0.306,
+     -27.789
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.405,
+     -0.132,
+     24.553
+    ],
+    "bucket": [
+     0.381,
+     0.512,
+     -27.658
+    ],
+    "ridge": [
+     0.224,
+     -0.146,
+     -72.918
+    ],
+    "climatology": [
+     -4.929,
+     -4.815,
+     11.595
+    ]
+   }
+  },
+  {
+   "site": "11143000",
+   "name": "BIG SUR R NR BIG SUR CA",
+   "group": "wet",
+   "aridity": 0.88,
+   "snow_fraction": 0.0,
+   "flow_over_rain": 0.84,
+   "known": {
+    "network": [
+     0.781,
+     0.883,
+     -1.555
+    ],
+    "bucket": [
+     0.752,
+     0.848,
+     -3.035
+    ],
+    "ridge": [
+     0.632,
+     0.65,
+     -36.822
+    ],
+    "climatology": [
+     0.145,
+     0.223,
+     -71.411
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.665,
+     0.473,
+     -34.818
+    ],
+    "bucket": [
+     0.708,
+     0.595,
+     -32.855
+    ],
+    "ridge": [
+     0.327,
+     0.128,
+     -75.086
+    ],
+    "climatology": [
+     -0.385,
+     -0.157,
+     -66.716
+    ]
+   }
+  },
+  {
+   "site": "11264500",
+   "name": "MERCED R A HAPPY ISLES BRIDGE NR YOSEMITE CA",
+   "group": "wet",
+   "aridity": 0.9,
+   "snow_fraction": 0.05,
+   "flow_over_rain": 0.84,
+   "known": {
+    "network": [
+     0.919,
+     0.882,
+     -9.207
+    ],
+    "bucket": [
+     0.657,
+     0.674,
+     -18.053
+    ],
+    "ridge": [
+     0.707,
+     0.714,
+     -41.356
+    ],
+    "climatology": [
+     0.446,
+     0.551,
+     -52.381
+    ]
+   },
+   "unseen": {
+    "network": [
+     -0.364,
+     0.109,
+     -8.413
+    ],
+    "bucket": [
+     0.034,
+     0.162,
+     -37.362
+    ],
+    "ridge": [
+     -0.167,
+     -0.291,
+     -71.558
+    ],
+    "climatology": [
+     0.284,
+     0.173,
+     -76.663
+    ]
+   }
+  },
+  {
+   "site": "11381500",
+   "name": "MILL C NR LOS MOLINOS CA",
+   "group": "dry",
+   "aridity": 1.17,
+   "snow_fraction": 0.0,
+   "flow_over_rain": 0.97,
+   "known": {
+    "network": [
+     0.63,
+     0.675,
+     -16.753
+    ],
+    "bucket": [
+     0.552,
+     0.609,
+     -22.775
+    ],
+    "ridge": [
+     0.492,
+     0.473,
+     -50.158
+    ],
+    "climatology": [
+     0.122,
+     0.113,
+     -73.004
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.231,
+     0.152,
+     -35.643
+    ],
+    "bucket": [
+     0.419,
+     0.386,
+     -35.785
+    ],
+    "ridge": [
+     -0.064,
+     -0.132,
+     -78.662
+    ],
+    "climatology": [
+     -0.119,
+     0.223,
+     -60.579
+    ]
+   }
+  },
+  {
+   "site": "11468500",
+   "name": "NOYO R NR FORT BRAGG CA",
+   "group": "wet",
+   "aridity": 0.6,
+   "snow_fraction": 0.0,
+   "flow_over_rain": 0.53,
+   "known": {
+    "network": [
+     0.864,
+     0.784,
+     -17.084
+    ],
+    "bucket": [
+     0.862,
+     0.814,
+     -18.276
+    ],
+    "ridge": [
+     0.685,
+     0.68,
+     -34.755
+    ],
+    "climatology": [
+     0.1,
+     0.145,
+     -71.298
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.808,
+     0.601,
+     -4.569
+    ],
+    "bucket": [
+     0.759,
+     0.333,
+     -8.077
+    ],
+    "ridge": [
+     0.479,
+     0.354,
+     -63.917
+    ],
+    "climatology": [
+     0.056,
+     -0.143,
+     -80.344
+    ]
+   }
+  },
+  {
+   "site": "11532500",
+   "name": "SMITH R NR CRESCENT CITY CA",
+   "group": "wet",
+   "aridity": 0.36,
+   "snow_fraction": 0.0,
+   "flow_over_rain": 1.01,
+   "known": {
+    "network": [
+     0.795,
+     0.705,
+     -33.901
+    ],
+    "bucket": [
+     0.833,
+     0.838,
+     -11.71
+    ],
+    "ridge": [
+     0.781,
+     0.773,
+     -28.303
+    ],
+    "climatology": [
+     0.206,
+     0.264,
+     -72.578
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.679,
+     0.481,
+     -47.709
+    ],
+    "bucket": [
+     0.812,
+     0.719,
+     -24.08
+    ],
+    "ridge": [
+     0.576,
+     0.44,
+     -58.403
+    ],
+    "climatology": [
+     -0.047,
+     -0.23,
+     -91.624
+    ]
+   }
+  },
+  {
+   "site": "12056500",
+   "name": "NF SKOKOMISH R BL STAIRCASE RPDS NR HOODSPORT, WA",
+   "group": "wet",
+   "aridity": 0.23,
+   "snow_fraction": 0.02,
+   "flow_over_rain": 1.26,
+   "known": {
+    "network": [
+     0.681,
+     0.692,
+     -39.47
+    ],
+    "bucket": [
+     0.699,
+     0.849,
+     0.534
+    ],
+    "ridge": [
+     0.661,
+     0.713,
+     -28.052
+    ],
+    "climatology": [
+     0.138,
+     0.099,
+     -76.633
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.568,
+     0.484,
+     -54.37
+    ],
+    "bucket": [
+     0.734,
+     0.779,
+     -16.256
+    ],
+    "ridge": [
+     0.513,
+     0.576,
+     -43.115
+    ],
+    "climatology": [
+     -0.053,
+     -0.22,
+     -85.289
+    ]
+   }
+  },
+  {
+   "site": "12189500",
+   "name": "SAUK RIVER NEAR SAUK, WA",
+   "group": "wet",
+   "aridity": 0.31,
+   "snow_fraction": 0.04,
+   "flow_over_rain": 1.03,
+   "known": {
+    "network": [
+     0.785,
+     0.845,
+     -9.093
+    ],
+    "bucket": [
+     0.592,
+     0.712,
+     -10.117
+    ],
+    "ridge": [
+     0.635,
+     0.701,
+     -30.516
+    ],
+    "climatology": [
+     0.206,
+     0.188,
+     -64.59
+    ]
+   },
+   "unseen": {
+    "network": [
+     -0.73,
+     0.303,
+     16.172
+    ],
+    "bucket": [
+     0.43,
+     0.723,
+     1.237
+    ],
+    "ridge": [
+     0.034,
+     0.467,
+     -30.688
+    ],
+    "climatology": [
+     -0.29,
+     -0.0,
+     -72.003
+    ]
+   }
+  },
+  {
+   "site": "12488500",
+   "name": "AMERICAN RIVER NEAR NILE, WA",
+   "group": "wet",
+   "aridity": 0.44,
+   "snow_fraction": 0.29,
+   "flow_over_rain": 0.82,
+   "known": {
+    "network": [
+     0.82,
+     0.908,
+     0.305
+    ],
+    "bucket": [
+     0.737,
+     0.846,
+     -6.62
+    ],
+    "ridge": [
+     0.588,
+     0.635,
+     -45.735
+    ],
+    "climatology": [
+     0.473,
+     0.531,
+     -50.289
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.462,
+     0.691,
+     -3.531
+    ],
+    "bucket": [
+     -0.254,
+     0.409,
+     4.873
+    ],
+    "ridge": [
+     0.242,
+     0.256,
+     -60.589
+    ],
+    "climatology": [
+     -0.46,
+     -0.113,
+     -37.127
+    ]
+   }
+  },
+  {
+   "site": "13313000",
+   "name": "JOHNSON CREEK AT YELLOW PINE ID",
+   "group": "wet",
+   "aridity": 0.83,
+   "snow_fraction": 0.3,
+   "flow_over_rain": 0.83,
+   "known": {
+    "network": [
+     0.848,
+     0.61,
+     -26.753
+    ],
+    "bucket": [
+     0.657,
+     0.465,
+     -36.334
+    ],
+    "ridge": [
+     0.542,
+     0.459,
+     -63.095
+    ],
+    "climatology": [
+     0.657,
+     0.631,
+     -49.543
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.577,
+     0.339,
+     -46.61
+    ],
+    "bucket": [
+     0.48,
+     0.308,
+     -60.498
+    ],
+    "ridge": [
+     -0.136,
+     -0.27,
+     -91.42
+    ],
+    "climatology": [
+     0.614,
+     0.608,
+     -49.582
+    ]
+   }
+  },
+  {
+   "site": "13331500",
+   "name": "MINAM RIVER AT MINAM, OR",
+   "group": "dry",
+   "aridity": 1.13,
+   "snow_fraction": 0.12,
+   "flow_over_rain": 1.14,
+   "known": {
+    "network": [
+     0.908,
+     0.934,
+     -5.578
+    ],
+    "bucket": [
+     0.761,
+     0.857,
+     -13.478
+    ],
+    "ridge": [
+     0.7,
+     0.717,
+     -45.544
+    ],
+    "climatology": [
+     0.677,
+     0.706,
+     -40.773
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.154,
+     0.066,
+     -64.66
+    ],
+    "bucket": [
+     0.315,
+     0.252,
+     -55.821
+    ],
+    "ridge": [
+     -0.312,
+     -0.577,
+     -90.552
+    ],
+    "climatology": [
+     0.653,
+     0.667,
+     -40.728
+    ]
+   }
+  },
+  {
+   "site": "14305500",
+   "name": "SILETZ RIVER AT SILETZ, OR",
+   "group": "wet",
+   "aridity": 0.32,
+   "snow_fraction": 0.0,
+   "flow_over_rain": 1.15,
+   "known": {
+    "network": [
+     0.782,
+     0.697,
+     -30.508
+    ],
+    "bucket": [
+     0.826,
+     0.801,
+     -12.514
+    ],
+    "ridge": [
+     0.772,
+     0.753,
+     -28.311
+    ],
+    "climatology": [
+     0.283,
+     0.358,
+     -68.406
+    ]
+   },
+   "unseen": {
+    "network": [
+     0.595,
+     0.456,
+     -48.961
+    ],
+    "bucket": [
+     0.715,
+     0.611,
+     -30.625
+    ],
+    "ridge": [
+     0.538,
+     0.386,
+     -59.333
+    ],
+    "climatology": [
+     0.246,
+     0.275,
+     -71.366
+    ]
+   }
+  }
+ ]
+}

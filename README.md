@@ -71,6 +71,7 @@ necessary.
 | Directory | |
 |---|---|
 | [civil/](civil/README.md) | A stormwater detention basin designed in an Excel workbook, in live formulas, checked cell by cell against an independent calculation |
+| [forecast/](forecast/README.md) | A neural network that computes the flow of real rivers from weather, on USGS and Daymet data, against simple baselines |
 
 ## Tests
 

@@ -1,0 +1,31 @@
+{
+ "validation_loss": [
+  {
+   "hidden": 64,
+   "dropout": 0.2,
+   "loss": 0.2564
+  },
+  {
+   "hidden": 64,
+   "dropout": 0.4,
+   "loss": 0.2549
+  },
+  {
+   "hidden": 128,
+   "dropout": 0.2,
+   "loss": 0.2163
+  },
+  {
+   "hidden": 128,
+   "dropout": 0.4,
+   "loss": 0.2245
+  }
+ ],
+ "chosen": {
+  "hidden": 128,
+  "dropout": 0.2,
+  "learning_rate": 0.001,
+  "batch": 32,
+  "epochs": 30
+ }
+}
