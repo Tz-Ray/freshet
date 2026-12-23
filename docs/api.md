@@ -13,7 +13,7 @@ request again after a short pause. There is no authentication: run it on a priva
 | `GET /api/runs/{id}/gauges/{reach}` | `{"reach","dtSeconds","firstStep","flows":[...]}`, saved so far, m3/s |
 | `GET /api/runs/{id}/frames?from=0&to=96&stride=4` | `{"steps":[...],"gauges":[...],"flows":[[...]]}`, one row per step in `steps`, one column per gauge; `null` where not saved yet. `to` itself is left out. At most 200,000 values |
 | `GET /api/runs/{id}/peaks?limit=20` | `[{"reach","peakFlow","peakStep","volume","rank"}]`, largest first, finished partitions only |
-| `GET /api/cluster` | `{"self","leader","term","coordinators":[...],"workers":[{"id","partitions"}]}`, `workers` being those heard from lately. In `dev` mode also `"killable":[{"id","running"}]` |
+| `GET /api/cluster` | `{"self","leader","term","coordinators":[...],"workers":[{"id","partitions"}]}`, `workers` being those the leader has heard from lately. Without a leader this still answers, with `"leader":null` and no workers. In `dev` mode also `"killable":[{"id","running"}]` |
 | `GET /metrics` | Prometheus text. Also on workers |
 | `GET /healthz`, `GET /readyz` | `200` if the event loop turns; `200` if it also knows a leader (coordinator) or has a plan (worker) |
 

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>freshet</title>
+<meta name="description" content="A flood simulated by several machines at once. Stop any of them and the answer stays the same.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23267fb4' stroke-linecap='round'%3E%3Cpath d='M1 2c4 1 6 3 8 6s4 5 6 5' stroke-width='2.6'/%3E%3Cpath d='M2 11c3 0 5-1 7-3M9 1c0 3 0 5 0 7' stroke-width='1.4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/src/style.css">
+<script type="module" src="/src/main.ts"></script>
+</head>
+<body data-state="NONE">
+<header class="top">
+    <h1>freshet</h1>
+    <p class="lede">One flood, computed by several machines. Stop any of them and the answer stays the same.</p>
+    <div class="run-choice">
+        <label for="run-select">Run</label>
+        <select id="run-select"></select>
+        <button type="button" id="new-run" class="strong">Start a run</button>
+        <button type="button" id="theme" aria-label="Switch between light and dark"></button>
+    </div>
+</header>
+
+<div id="alarm" class="alarm" role="alert" hidden></div>
+
+<main>
+    <section class="map" aria-label="The river">
+        <div class="map-tools">
+            <fieldset class="choice">
+                <legend>Colour by</legend>
+                <label><input type="radio" name="colour" value="flow" checked><span>Flow</span></label>
+                <label><input type="radio" name="colour" value="worker"><span>Machine</span></label>
+            </fieldset>
+            <fieldset class="choice">
+                <legend>Layout</legend>
+                <label><input type="radio" name="layout" value="basin" checked><span>Untangled</span></label>
+                <label><input type="radio" name="layout" value="coordinates"><span>By coordinates</span></label>
+            </fieldset>
+            <div class="zoom" role="group" aria-label="Zoom">
+                <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+                <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+                <button type="button" id="zoom-fit">Fit</button>
+            </div>
+        </div>
+        <div class="map-frame">
+            <canvas id="river" tabindex="0" role="application" aria-roledescription="river map" aria-describedby="river-keys"></canvas>
+            <p id="river-keys" class="unseen">Arrow down and up follow the selected reach downstream and upstream. Arrow left and right choose between tributaries.</p>
+            <div id="map-note" class="map-note" role="status"></div>
+            <div id="map-tip" class="tip" hidden></div>
+        </div>
+        <div id="legend" class="legend"></div>
+    </section>
+
+    <section class="time" aria-label="Time">
+        <div class="transport">
+            <button type="button" id="play" class="strong"></button>
+            <p class="clock"><strong id="clock"></strong> <span>after the storm begins</span></p>
+            <p id="reached" class="reached"></p>
+            <button type="button" id="tables">Tables</button>
+        </div>
+        <div class="tracks" id="tracks">
+            <div class="gutter"></div>
+            <div class="lane slider"><input type="range" id="slider" min="0" max="1" step="1" value="0" aria-label="Simulated time"></div>
+            <div class="gutter wave-names"><span>Headwaters</span><span>Outlet</span></div>
+            <div class="lane"><canvas id="wave" role="img"></canvas><div id="wave-tip" class="tip" hidden></div></div>
+            <div class="gutter"></div>
+            <h2 class="gauge-title" id="gauge-title"></h2>
+            <div class="gutter y-axis" id="y-axis"></div>
+            <div class="lane"><svg id="gauge" role="img"></svg><div id="gauge-tip" class="tip" hidden></div></div>
+            <div class="playhead" id="playhead"></div>
+        </div>
+    </section>
+
+    <aside>
+        <section class="result" id="result" aria-live="polite" aria-label="Result"></section>
+        <section class="machines" aria-label="Machines">
+            <h2>Machines</h2>
+            <p id="link" class="link" role="status"></p>
+            <div id="machines"></div>
+        </section>
+        <section class="log" aria-label="What happened">
+            <h2>What happened</h2>
+            <ol id="log" role="log"></ol>
+        </section>
+    </aside>
+</main>
+
+<dialog id="start" aria-labelledby="start-title"></dialog>
+<dialog id="table-view" aria-labelledby="table-title"></dialog>
+<noscript><p class="alarm">This page draws the river with JavaScript, which is switched off.</p></noscript>
+</body>
+</html>

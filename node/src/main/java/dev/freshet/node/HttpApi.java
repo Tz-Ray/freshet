@@ -154,13 +154,23 @@ final class HttpApi implements AutoCloseable {
             throw new Refusal(404, "no such resource");
         }
         byte[] body = readBody(x);
+        if (clusterInfo) {
+            only("GET", method);
+            boolean led = true;
+            try {
+                if (forwardToLeader(x, method, body)) {
+                    return;
+                }
+            } catch (Refusal e) {
+                led = false; // which is worth knowing
+            }
+            sendJson(x, 200, clusterInfo(led));
+            return;
+        }
         if (forwardToLeader(x, method, body)) {
             return;
         }
-        if (clusterInfo) {
-            only("GET", method);
-            sendJson(x, 200, clusterInfo());
-        } else if (p.length == 1 && method.equals("POST")) {
+        if (p.length == 1 && method.equals("POST")) {
             submit(x, body);
         } else {
             only("GET", method);
@@ -323,17 +333,24 @@ final class HttpApi implements AutoCloseable {
         return (double) Arrays.stream(saved).asLongStream().sum() / saved.length / s.steps();
     }
 
-    private ObjectNode clusterInfo() {
+    private ObjectNode clusterInfo(boolean led) {
+        ObjectNode n = json.createObjectNode().putNull("leader").put("term", 0);
+        ArrayNode names = n.putArray("coordinators");
+        cluster.coordinators().forEach(names::add);
+        ArrayNode workers = n.putArray("workers");
+        Map<String, Boolean> killable = cluster.killable();
+        if (!killable.isEmpty()) {
+            ArrayNode nodes = n.putArray("killable");
+            killable.forEach((id, running) -> nodes.addObject().put("id", id).put("running", running));
+        }
+        if (cluster.local().isEmpty()) {
+            return n;
+        }
         return ask((c, answer) -> {
-            ObjectNode n = json.createObjectNode().put("self", c.id()).put("leader", c.leader().isEmpty() ? null : c.leader()).put("term", c.term());
-            ArrayNode names = n.putArray("coordinators");
-            cluster.coordinators().forEach(names::add);
-            ArrayNode workers = n.putArray("workers");
-            c.liveWorkers().forEach((id, held) -> workers.addObject().put("id", id).put("partitions", held));
-            Map<String, Boolean> killable = cluster.killable();
-            if (!killable.isEmpty()) {
-                ArrayNode nodes = n.putArray("killable");
-                killable.forEach((id, running) -> nodes.addObject().put("id", id).put("running", running));
+            n.put("self", c.id()).put("term", c.term());
+            if (led) {
+                n.put("leader", c.leader());
+                c.liveWorkers().forEach((id, held) -> workers.addObject().put("id", id).put("partitions", held));
             }
             answer.complete(n);
         });

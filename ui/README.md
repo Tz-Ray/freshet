@@ -1,0 +1,44 @@
+# freshet, browser interface
+
+One page that shows a run while the cluster computes it, and lets you stop machines to see that the result stays the same.
+
+- **The river.** Line width is the area drained. Colour is either the flow, as a share of each reach's own highest flow,
+  or the machine that computes the reach. The generated coordinates make tributaries cross, so the page has a layout of
+  its own ("Untangled"); "By coordinates" shows the original.
+- **Progress.** One bar per partition, headwaters at the top, coloured by the machine that computed each stretch. It shares
+  its time axis with the slider above it and the hydrograph of the selected reach below it.
+- **Machines.** Coordinators and workers. Where the cluster allows it, which is in `freshet dev`, each can be killed and
+  restarted.
+- **The result.** The fingerprint of a finished run, compared with other runs of the same scenario. A diverged run is
+  announced across the whole page.
+
+It is plain TypeScript without a framework and has no runtime dependencies. Nothing is loaded from other sites.
+
+## Commands
+
+Node 24 or later. Run `npm ci` first.
+
+| Command | What it does |
+|---|---|
+| `npm run build` | Checks types and writes static files to `dist/`. They work from any path |
+| `npm run mock` | A pretend cluster at http://localhost:8080, which also serves `dist/` |
+| `npm run dev` | The page with live reload. Passes `/api` on to `FRESHET_API`, by default http://localhost:8080: the mock or a real `freshet dev` |
+| `npm test` | Unit tests |
+| `npm run smoke` | Plays a whole story in a headless Chromium against the mock: kills, recovery, equal fingerprints. Needs a build. `CHROME` names the browser, `SMOKE_URL` tests a real `freshet dev` instead |
+
+## The mock
+
+`mock/server.mjs` answers what [docs/api.md](../docs/api.md) describes, with Node alone. It ports the basin, the
+partitioning and the flood physics from the Java modules, computes the whole run at once in a thread, and then reveals it
+at the pace at which workers would. Killed workers lose what they had not saved, others take over from the last
+checkpoint, and without a majority of coordinators runs answer 503. So the page meets the same situations as with the real
+cluster, but the fingerprints are not the ones `freshet reference` prints.
+
+It takes `PORT`, `MOCK_RATE`, `MOCK_WORKERS`, `MOCK_CHAOS=0` (machines cannot be killed) and `MOCK_DEMO=0` (starts without
+a run). A run whose name contains `diverge` diverges half way.
+
+## Where things are
+
+`src/session.ts` polls the API and holds what the page knows. `src/main.ts` connects it to the parts of the page:
+`map.ts`, `timeline.ts`, `machines.ts`, `result.ts`, `form.ts` and `tables.ts`. The rest is logic without a browser, and
+that is what the unit tests cover. `layout.ts` untangles the river, in a worker thread.

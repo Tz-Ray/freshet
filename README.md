@@ -7,7 +7,7 @@ A *freshet* is the flood of a river from heavy rain or melted snow.
 
 ## Try it
 
-Needs Java 21 and Node 22 or newer.
+Needs Java 21 and Node 24.
 
 ```
 (cd ui && npm ci && npm run build)
