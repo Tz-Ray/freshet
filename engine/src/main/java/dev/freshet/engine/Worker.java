@@ -129,7 +129,7 @@ public final class Worker implements Program {
         List<Holding> holdings = new ArrayList<>();
         for (Task t : tasks.values()) {
             long fingerprint = t.finished() ? t.fingerprint() : 0;
-            holdings.add(new Holding(t.key.run, t.key.partition, t.epoch, t.saved, t.finished(), t.diverged, fingerprint));
+            holdings.add(new Holding(t.key.run, t.key.partition, t.epoch, t.finished(), t.diverged, fingerprint));
         }
         byte[] beat = new Heartbeat(address, holdings).encode();
         for (String c : coordinators) {

@@ -11,6 +11,7 @@ import dev.freshet.engine.RunStore.Saved;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -54,6 +55,7 @@ class PostgresStorageTest {
         assertArrayEquals(new double[] {5, Double.NaN}, storage.frames("a", 4, 12, 4).get(4));
         assertEquals(List.of(5, 4), storage.peaks("a", 10).stream().map(Results.Peak::reach).toList());
         assertEquals(0, storage.series("a", 99).length);
+        assertEquals(Map.of(0, 6), storage.savedSteps("a"));
     }
 
     @Test

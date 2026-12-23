@@ -164,25 +164,6 @@ public final class Coordinator implements Program {
         return n;
     }
 
-    /** Steps saved per partition, as last reported by its owner. Approximate, and only the leader knows. */
-    public int[] progress(RunView view) {
-        int[] saved = new int[view.parts().size()];
-        for (int p = 0; p < saved.length; p++) {
-            RunView.Part part = view.parts().get(p);
-            WorkerInfo w = workers.get(part.worker());
-            if (part.done()) {
-                saved[p] = view.scenario().steps();
-            } else if (w != null) {
-                for (Holding h : w.holdings) {
-                    if (h.partition() == p && h.run().equals(view.run())) {
-                        saved[p] = h.saved();
-                    }
-                }
-            }
-        }
-        return saved;
-    }
-
     // --- Workers.
 
     @Override

@@ -11,8 +11,7 @@ sealed interface EngineMessage {
     int ENGINE = 1;
     int RAFT = 0;
 
-    /** @param saved steps durably checkpointed */
-    record Holding(String run, int partition, long epoch, int saved, boolean finished, boolean diverged, long fingerprint) {}
+    record Holding(String run, int partition, long epoch, boolean finished, boolean diverged, long fingerprint) {}
 
     /** Worker to every coordinator: I am alive, here is where I can be reached and what I hold. */
     record Heartbeat(String address, List<Holding> holdings) implements EngineMessage {}
@@ -48,7 +47,7 @@ sealed interface EngineMessage {
             case Heartbeat m -> {
                 w.u8(1).str(m.address).i32(m.holdings.size());
                 for (Holding h : m.holdings) {
-                    w.str(h.run).i32(h.partition).i64(h.epoch).i32(h.saved).bool(h.finished).bool(h.diverged).i64(h.fingerprint);
+                    w.str(h.run).i32(h.partition).i64(h.epoch).bool(h.finished).bool(h.diverged).i64(h.fingerprint);
                 }
             }
             case Plan m -> {
@@ -80,7 +79,7 @@ sealed interface EngineMessage {
                 String address = r.str();
                 List<Holding> holdings = new ArrayList<>();
                 for (int n = r.count(30); n > 0; n--) {
-                    holdings.add(new Holding(r.str(), r.i32(), r.i64(), r.i32(), r.bool(), r.bool(), r.i64()));
+                    holdings.add(new Holding(r.str(), r.i32(), r.i64(), r.bool(), r.bool(), r.i64()));
                 }
                 yield new Heartbeat(address, holdings);
             }

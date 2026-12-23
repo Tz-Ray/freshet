@@ -36,14 +36,25 @@ public record Storm(double depthMm, double centreX, double centreY, double radiu
         return 1;
     }
 
-    /** Cumulative rain at a point by the given hour. The storm reaches each point as it drifts past. */
-    public double cumulativeMm(double x, double y, double hour) {
+    /**
+     * The storm as one point experiences it.
+     *
+     * @param totalMm rain over the whole storm
+     * @param delayHours when it starts: the storm reaches each point as it drifts past
+     */
+    public record Local(double totalMm, double delayHours) {
+        /** Rain fallen by the given hour. */
+        public double cumulativeMm(double hour) {
+            return totalMm * typeII(hour - delayHours);
+        }
+    }
+
+    public Local at(double x, double y) {
         double dx = x - centreX;
         double dy = y - centreY;
         double along = dx * StrictMath.cos(headingRad) + dy * StrictMath.sin(headingRad);
         double across = -dx * StrictMath.sin(headingRad) + dy * StrictMath.cos(headingRad);
         double scale = StrictMath.exp(-0.5 * (across / radiusKm) * (across / radiusKm));
-        double delay = speedKmh == 0 ? 0 : StrictMath.max(0, along / speedKmh);
-        return depthMm * scale * typeII(hour - delay);
+        return new Local(depthMm * scale, speedKmh == 0 ? 0 : StrictMath.max(0, along / speedKmh));
     }
 }

@@ -30,7 +30,7 @@ class BasinTest {
             double ranOff = 0;
             for (int i = 0; i < net.size(); i++) {
                 Reach r = net.reach(i);
-                double rain = STORM.cumulativeMm(r.x(), r.y(), 1e6);
+                double rain = STORM.at(r.x(), r.y()).cumulativeMm(1e6);
                 ranOff += Runoff.cumulativeExcessMm(rain, Runoff.retentionMm(r.curveNumber())) * r.areaKm2() * 1000;
             }
             assertTrue(ranOff > 0);

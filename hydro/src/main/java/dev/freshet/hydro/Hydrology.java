@@ -11,8 +11,8 @@ public final class Hydrology {
     static final double REFERENCE_YIELD = 0.3;
 
     private final RiverNetwork network;
-    private final Storm storm;
     private final double dtSeconds;
+    private final Storm.Local[] rain;
     private final double[] retentionMm;
     private final double[][] unitHydrograph;
     private final Muskingum[] routing;
@@ -22,14 +22,15 @@ public final class Hydrology {
             throw new IllegalArgumentException("bad step: " + dtSeconds);
         }
         this.network = network;
-        this.storm = storm;
         this.dtSeconds = dtSeconds;
         int n = network.size();
+        rain = new Storm.Local[n];
         retentionMm = new double[n];
         unitHydrograph = new double[n][];
         routing = new Muskingum[n];
         for (int i = 0; i < n; i++) {
             Reach r = network.reach(i);
+            rain[i] = storm.at(r.x(), r.y());
             retentionMm[i] = Runoff.retentionMm(r.curveNumber());
             unitHydrograph[i] = UnitHydrograph.fractions(r.lagHours(), dtSeconds / 3600);
             double reference = REFERENCE_YIELD * StrictMath.max(network.drainageKm2(i), 0.01);
@@ -56,9 +57,8 @@ public final class Hydrology {
      * @param upstreamFlow sum of the upstream reaches' outflows at the end of the same step
      */
     public double step(int reach, ReachState s, int step, double upstreamFlow) {
-        Reach r = network.reach(reach);
-        double rain = storm.cumulativeMm(r.x(), r.y(), (step + 1) * dtSeconds / 3600);
-        double excess = Runoff.cumulativeExcessMm(rain, retentionMm[reach]);
+        double fallen = rain[reach].cumulativeMm((step + 1) * dtSeconds / 3600);
+        double excess = Runoff.cumulativeExcessMm(fallen, retentionMm[reach]);
         double newRunoffMm = excess - s.excessMm;
         s.excessMm = excess;
 
@@ -67,7 +67,7 @@ public final class Hydrology {
         int head = step % m;
         if (newRunoffMm > 0) {
             // 1 mm over 1 km2 is 1000 m3, released over the coming steps.
-            double flow = newRunoffMm * r.areaKm2() * 1000 / dtSeconds;
+            double flow = newRunoffMm * network.reach(reach).areaKm2() * 1000 / dtSeconds;
             for (int k = 0; k < m; k++) {
                 s.pending[(head + k) % m] += flow * uh[k];
             }

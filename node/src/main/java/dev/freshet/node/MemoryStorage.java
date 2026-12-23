@@ -67,6 +67,17 @@ final class MemoryStorage implements Storage {
     }
 
     @Override
+    public synchronized Map<Integer, Integer> savedSteps(String run) {
+        Map<Integer, Integer> out = new HashMap<>();
+        latest.forEach((key, c) -> {
+            if (key.run.equals(run)) {
+                out.put(key.partition, c.step());
+            }
+        });
+        return out;
+    }
+
+    @Override
     public synchronized double[] series(String run, int reach) {
         return flows.getOrDefault(new GaugeKey(run, reach), new double[0]).clone();
     }

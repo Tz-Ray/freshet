@@ -232,6 +232,14 @@ final class PostgresStorage implements Storage {
     }
 
     @Override
+    public Map<Integer, Integer> savedSteps(String run) {
+        Map<Integer, Integer> out = new TreeMap<>();
+        query("select partition, max(step) from checkpoint where run = ? group by partition", s -> s.setString(1, run),
+                r -> out.put(r.getInt(1), r.getInt(2)));
+        return out;
+    }
+
+    @Override
     public double[] series(String run, int reach) {
         List<double[]> chunks = new ArrayList<>();
         query("select flows from gauge_flow where run = ? and reach = ? order by first_step", s -> {

@@ -8,6 +8,9 @@ interface Results {
     /** @param flowSum sum of the outflow over all steps, m3/s */
     record Peak(int reach, double peakFlow, int peakStep, double flowSum) {}
 
+    /** How many steps of each partition are saved. Partitions with none may be missing. */
+    Map<Integer, Integer> savedSteps(String run);
+
     /** The saved flows of one gauge from step 0 on, or an empty array. */
     double[] series(String run, int reach);
 

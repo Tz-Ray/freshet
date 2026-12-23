@@ -27,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,7 +59,7 @@ final class HttpApi implements AutoCloseable {
         }
     }
 
-    private record Details(boolean sure, RunView view, int[] saved) {}
+    private record Answer(boolean sure, RunView view) {}
 
     private final ObjectMapper json = new ObjectMapper();
     private final HttpServer server;
@@ -172,7 +173,7 @@ final class HttpApi implements AutoCloseable {
     }
 
     private void oneRun(HttpExchange x, String[] p) throws IOException {
-        Details d = ask((c, answer) -> c.run(p[1], (sure, view) -> answer.complete(new Details(sure, view, view == null ? null : c.progress(view)))));
+        Answer d = ask((c, answer) -> c.run(p[1], (sure, view) -> answer.complete(new Answer(sure, view))));
         if (!d.sure) {
             throw new Refusal(503, "the leader changed; try again");
         }
@@ -185,12 +186,13 @@ final class HttpApi implements AutoCloseable {
             ObjectNode n = json.createObjectNode().put("id", p[1]).put("state", d.view.state().name());
             n.set("scenario", ScenarioJson.write(json, s));
             n.put("fingerprint", d.view.state() == RunView.State.COMPLETE ? ScenarioJson.fingerprint(d.view.fingerprint()) : null);
-            n.put("progress", progress(d));
+            int[] saved = savedSteps(d.view);
+            n.put("progress", progress(s, saved));
             ArrayNode parts = n.putArray("parts");
-            for (int i = 0; i < d.saved.length; i++) {
+            for (int i = 0; i < saved.length; i++) {
                 RunView.Part part = d.view.parts().get(i);
                 parts.addObject().put("worker", part.worker().isEmpty() ? null : part.worker()).put("epoch", part.epoch())
-                        .put("savedSteps", d.saved[i]).put("done", part.done());
+                        .put("savedSteps", saved[i]).put("done", part.done());
             }
             sendJson(x, 200, n);
         } else if (p.length == 3 && p[2].equals("network")) {
@@ -296,26 +298,29 @@ final class HttpApi implements AutoCloseable {
     }
 
     private ArrayNode listRuns() {
-        List<Details> all = ask((c, answer) -> c.runs(views -> answer.complete(
-                views == null ? null : views.stream().map(v -> new Details(true, v, c.progress(v))).toList())));
-        if (all == null) {
-            throw new Refusal(503, "the leader changed; try again");
-        }
+        Optional<List<RunView>> all = ask((c, answer) -> c.runs(views -> answer.complete(Optional.ofNullable(views))));
         ArrayNode out = json.createArrayNode();
-        for (Details d : all) {
-            out.addObject().put("id", d.view.run()).put("state", d.view.state().name()).put("partitions", d.saved.length)
-                    .put("partitionsDone", d.view.parts().stream().filter(RunView.Part::done).count()).put("progress", progress(d))
-                    .put("steps", d.view.scenario().steps()).put("reaches", d.view.scenario().reaches());
+        for (RunView v : all.orElseThrow(() -> new Refusal(503, "the leader changed; try again"))) {
+            out.addObject().put("id", v.run()).put("state", v.state().name()).put("partitions", v.parts().size())
+                    .put("partitionsDone", v.parts().stream().filter(RunView.Part::done).count())
+                    .put("progress", progress(v.scenario(), savedSteps(v)))
+                    .put("steps", v.scenario().steps()).put("reaches", v.scenario().reaches());
         }
         return out;
     }
 
-    private static double progress(Details d) {
-        long sum = 0;
-        for (int s : d.saved) {
-            sum += s;
+    private int[] savedSteps(RunView v) {
+        int[] out = new int[v.parts().size()];
+        boolean allDone = v.parts().stream().allMatch(RunView.Part::done);
+        Map<Integer, Integer> saved = allDone ? Map.of() : results.savedSteps(v.run());
+        for (int p = 0; p < out.length; p++) {
+            out[p] = v.parts().get(p).done() ? v.scenario().steps() : saved.getOrDefault(p, 0);
         }
-        return (double) sum / d.saved.length / d.view.scenario().steps();
+        return out;
+    }
+
+    private static double progress(Scenario s, int[] saved) {
+        return (double) Arrays.stream(saved).asLongStream().sum() / saved.length / s.steps();
     }
 
     private ObjectNode clusterInfo() {
