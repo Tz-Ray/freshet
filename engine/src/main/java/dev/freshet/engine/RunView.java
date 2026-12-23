@@ -8,7 +8,9 @@ public record RunView(String run, Scenario scenario, State state, List<Part> par
         RUNNING,
         COMPLETE,
         /** Two workers computed different values for the same step. The results must not be used. */
-        DIVERGED
+        DIVERGED,
+        /** Someone gave up on it. */
+        CANCELLED
     }
 
     /** @param epoch how many times the partition has been handed out */

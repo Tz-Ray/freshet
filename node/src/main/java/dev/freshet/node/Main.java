@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -51,6 +52,9 @@ public final class Main {
         } catch (Usage | IllegalArgumentException e) {
             System.err.println(e.getMessage());
             System.exit(2);
+        } catch (Throwable e) {
+            LOG.log(Level.ERROR, "cannot start", e);
+            die(); // threads that are already running would keep a useless process alive
         }
     }
 
@@ -142,7 +146,7 @@ public final class Main {
                 return Optional.ofNullable(members.get(name)).map(m -> URI.create("http://" + m.host + ":" + m.httpPort));
             }
         };
-        HttpApi api = new HttpApi(port("FRESHET_HTTP_PORT", 8080), metrics, cluster, storage, ui.isEmpty() ? null : Path.of(ui).toAbsolutePath().normalize());
+        HttpApi api = new HttpApi(new InetSocketAddress(port("FRESHET_HTTP_PORT", 8080)), metrics, cluster, storage, ui.isEmpty() ? null : Path.of(ui).toAbsolutePath().normalize());
         LOG.log(Level.INFO, "{0} serves HTTP on port {1,number,#}", id, api.port());
     }
 
@@ -162,6 +166,7 @@ public final class Main {
         Map<String, Member> members = members();
         int listen = port("FRESHET_LISTEN_PORT", 7000);
         String address = env("FRESHET_ADVERTISE", InetAddress.getLocalHost().getHostName() + ":" + listen);
+        TcpTransport.parse(address);
         Metrics metrics = new Metrics();
         metrics.watchWorker();
         Storage storage = storage();
@@ -200,7 +205,7 @@ public final class Main {
         // Real speed would finish before anyone could look. --speed is reach-steps per second and partition, roughly.
         int pause = 50;
         DevCluster cluster = new DevCluster(workers, storage, metrics, new Worker.Config(200, Math.max(1, speed * pause / 1000), pause, 200));
-        HttpApi api = new HttpApi(port, metrics, cluster, storage, null);
+        HttpApi api = new HttpApi(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), metrics, cluster, storage, null);
         System.out.println("freshet: http://localhost:" + api.port());
     }
 

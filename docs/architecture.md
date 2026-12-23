@@ -42,7 +42,12 @@ Three or five coordinators replicate one small state machine through Raft: which
 partition, and which partitions are finished. Everything that changes quickly (who is alive, who holds what) stays in the
 leader's memory, because a new leader can relearn it within a second.
 
-Each assignment carries an **epoch** that rises by one whenever a partition changes hands. Workers ignore older epochs.
+Each assignment carries an **epoch** that rises by one whenever a partition changes hands. The leader proposes "partition 3
+goes to worker 2 as epoch 5", which has no effect unless the current epoch is 4, so of two competing decisions only the
+first counts. Workers follow the newest plan, ordered by the leader's term and its position in the log.
+
+A worker counts as alive while its heartbeats arrive *and* they show that recent plans have reached it. One that can talk
+but not hear would otherwise keep its partitions and never work on them. A wrong guess costs some work, never correctness.
 
 ## Data plane
 
@@ -60,5 +65,28 @@ Every few steps a worker saves, in one database transaction, its reaches' state,
 durably used, and the hydrograph rows produced since the last checkpoint. Including the unused values is what allows any
 two neighbours to die at the same time.
 
+Rows are kept under the run's name together with a digest of its scenario. If the coordinators ever lose their log while the
+database survives, a new run with an old name cannot continue from another scenario's checkpoints.
+
 A replacement worker loads the last checkpoint and recomputes from there. If two workers save the same checkpoint, the
 second must be identical to the first; a difference stops the run as *diverged* rather than hiding it.
+
+## Staying responsive
+
+A node does all its thinking on one thread, and a node that is silent for 1.5 seconds is taken for dead. So nothing on that
+thread may take long:
+
+- A worker computes in turns of half a million reach-steps, counted over all its partitions together, and a turn can stop in
+  the middle of a partition.
+- Growing basins, building partitions, and packing and restoring checkpoints happen on a helper thread. If that work fails,
+  the node ends. The alternative is a node that waits for ever and looks healthy.
+- Everything proposed to Raft in one go shares one sync to disk.
+- Sockets and HTTP have platform threads of their own. On Java 21 a stalled HTTP client can hold on to the thread under a
+  virtual thread, and two such clients once silenced a coordinator with two processors.
+
+## When a disk lies
+
+The Raft log's records carry checksums, and each also says how much of the file had been synced before it was written. A bad
+record at the end is what a crash leaves behind, and is cut off. A bad record that a later one vouches for means that the disk
+lost something the node had confirmed, perhaps its vote. Then the node refuses to start and leaves the file alone. Damage to
+the last batch of records cannot be told from a crash.

@@ -34,6 +34,13 @@ final class PostgresStorage implements Storage {
     /** Any constant will do; it only has to be the same on every node. */
     private static final long SCHEMA_LOCK = 0x6672657368657401L;
 
+    /**
+     * A node can freeze or vanish in the middle of a transaction, and the partition's next owner then waits for its locks.
+     * So the server ends such a session on its own, before anyone gives up waiting for it.
+     */
+    private static final String SESSION = "set idle_in_transaction_session_timeout = '8s'; set lock_timeout = '15s'; set statement_timeout = '20s'; "
+            + "set tcp_keepalives_idle = 10; set tcp_keepalives_interval = 5; set tcp_keepalives_count = 3";
+
     private final HikariDataSource pool;
     private final ExecutorService threads = Executors.newFixedThreadPool(CONNECTIONS, r -> {
         Thread t = new Thread(r, "storage");
@@ -49,6 +56,7 @@ final class PostgresStorage implements Storage {
         c.setMaximumPoolSize(CONNECTIONS);
         c.setConnectionTimeout(5_000);
         c.setInitializationFailTimeout(60_000); // the database may still be starting
+        c.setConnectionInitSql(SESSION);
         c.addDataSourceProperty("socketTimeout", "30");
         pool = new HikariDataSource(c);
         createSchema();
@@ -83,7 +91,7 @@ final class PostgresStorage implements Storage {
                     Loaded answer;
                     try {
                         answer = new Loaded(find(run, partition));
-                    } catch (SQLException e) {
+                    } catch (SQLException | RuntimeException e) {
                         LOG.log(Level.WARNING, "loading {0}/{1} failed: {2}", run, partition, e.getMessage());
                         answer = new Loaded(null);
                     }
@@ -98,7 +106,7 @@ final class PostgresStorage implements Storage {
                     Saved answer;
                     try {
                         answer = put(c);
-                    } catch (SQLException e) {
+                    } catch (SQLException | RuntimeException e) {
                         LOG.log(Level.WARNING, "saving {0}/{1} failed: {2}", c.run(), c.partition(), e.getMessage());
                         answer = Saved.FAILED;
                     }
@@ -107,6 +115,11 @@ final class PostgresStorage implements Storage {
                 });
             }
         };
+    }
+
+    /** For tests that need a session set up like a node's. */
+    Connection connect() throws SQLException {
+        return pool.getConnection();
     }
 
     Optional<Checkpoint> find(String run, int partition) throws SQLException {
@@ -227,7 +240,7 @@ final class PostgresStorage implements Storage {
                 }
             }
         } catch (SQLException e) {
-            throw new IllegalStateException("query failed", e);
+            throw new Unavailable(e);
         }
     }
 
@@ -253,23 +266,28 @@ final class PostgresStorage implements Storage {
     public Map<Integer, double[]> frames(String run, int from, int to, int stride) {
         int count = (to - from + stride - 1) / stride;
         Map<Integer, double[]> out = new TreeMap<>();
+        // Picks the wanted elements by position instead of unnesting them all. The inner select unpacks each array once.
         String sql = """
-                select g.reach, (g.first_step + u.nth - 1 - ?) / ? as frame, u.flow
-                from gauge_flow g cross join lateral unnest(g.flows) with ordinality as u (flow, nth)
-                where g.run = ? and g.first_step < ? and g.first_step + cardinality(g.flows) > ?
-                  and g.first_step + u.nth - 1 between ? and ?
-                  and (g.first_step + u.nth - 1 - ?) % ? = 0
+                select g.reach, k as frame, a.flows[? + k * ? - g.first_step + 1]
+                from gauge_flow g
+                cross join lateral (select g.flows || '{}'::float8[] as flows offset 0) a
+                cross join lateral generate_series(
+                    greatest(0, (g.first_step - ? + ? - 1) / ?),
+                    (least(g.first_step + cardinality(a.flows), ?) - 1 - ?) / ?) as k
+                where g.run = ? and g.first_step < ? and g.first_step + cardinality(a.flows) > ?
                 """;
         query(sql, s -> {
             s.setInt(1, from);
             s.setInt(2, stride);
-            s.setString(3, run);
-            s.setInt(4, to);
-            s.setInt(5, from);
-            s.setInt(6, from);
-            s.setInt(7, to - 1);
-            s.setInt(8, from);
-            s.setInt(9, stride);
+            s.setInt(3, from);
+            s.setInt(4, stride);
+            s.setInt(5, stride);
+            s.setInt(6, to);
+            s.setInt(7, from);
+            s.setInt(8, stride);
+            s.setString(9, run);
+            s.setInt(10, to);
+            s.setInt(11, from);
         }, r -> out.computeIfAbsent(r.getInt(1), k -> {
             double[] row = new double[count];
             Arrays.fill(row, Double.NaN);

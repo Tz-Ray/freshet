@@ -5,6 +5,9 @@ import dev.freshet.runtime.WireWriter;
 
 /** What one reach remembers between steps, and the summary of what it has produced so far. */
 public final class ReachState {
+    /** Serialized size without the two arrays. */
+    static final int FIXED_BYTES = 52;
+
     double excessMm;
     double inflow;
     final double[] pending;

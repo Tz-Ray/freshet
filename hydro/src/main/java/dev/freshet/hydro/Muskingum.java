@@ -17,8 +17,9 @@ public record Muskingum(int sections, double c1, double c2, double c3) {
     /**
      * Cunge's parameters for a wide rectangular channel at a reference discharge.
      *
-     * <p>Sections are sized so that the flood wave crosses about one per step. Where a reach is too short for that, the
-     * travel time is lengthened, and X lowered, just enough to keep every coefficient non-negative.
+     * <p>Sections are sized so that the flood wave crosses about one per step. The travel time K is never touched, so a wave
+     * takes as long as the channel is long, whatever the step. X only decides how much it flattens on the way. It is kept
+     * where no coefficient is negative, which for reaches much shorter than a step means below zero.
      */
     public static Muskingum cunge(Reach r, double referenceFlow, double dtSeconds) {
         double unitFlow = referenceFlow / r.widthM();
@@ -28,11 +29,10 @@ public record Muskingum(int sections, double c1, double c2, double c3) {
         double dx = r.lengthM() / sections;
         double k = dx / celerity;
         double x = 0.5 * (1 - unitFlow / (r.slope() * celerity * dx));
-        x = StrictMath.max(0, StrictMath.min(x, StrictMath.min(0.5, dtSeconds / (2 * k))));
-        k = StrictMath.max(k, dtSeconds / (2 * (1 - x)));
-        x = StrictMath.min(x, dtSeconds / (2 * k));
+        double half = dtSeconds / (2 * k);
+        x = StrictMath.max(-half, StrictMath.min(x, StrictMath.min(half, 1 - half)));
         Muskingum m = classic(k, x, dtSeconds);
         // Rounding can leave a coefficient that should be zero a hair below it.
-        return new Muskingum(sections, StrictMath.max(0, m.c1), m.c2, StrictMath.max(0, m.c3));
+        return new Muskingum(sections, StrictMath.max(0, m.c1), StrictMath.max(0, m.c2), StrictMath.max(0, m.c3));
     }
 }

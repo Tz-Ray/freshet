@@ -13,8 +13,13 @@ sealed interface EngineMessage {
 
     record Holding(String run, int partition, long epoch, boolean finished, boolean diverged, long fingerprint) {}
 
-    /** Worker to every coordinator: I am alive, here is where I can be reached and what I hold. */
-    record Heartbeat(String address, List<Holding> holdings) implements EngineMessage {}
+    /**
+     * Worker to every coordinator: I am alive, here is where I can be reached and what I hold.
+     *
+     * @param planTerm term of the latest plan that reached the worker, or -1
+     * @param planSentAt that plan's {@code sentAt}. It tells the leader that the way there works too, not only the way back
+     */
+    record Heartbeat(String address, long planTerm, long planSentAt, List<Holding> holdings) implements EngineMessage {}
 
     record Slot(String worker, long epoch) {}
 
@@ -22,8 +27,12 @@ sealed interface EngineMessage {
 
     record Address(String worker, String address) {}
 
-    /** Leader to worker: every unfinished run and who computes what. Ordered by (term, version). */
-    record Plan(long term, long version, List<RunPlan> runs, List<Address> addresses) implements EngineMessage {}
+    /**
+     * Leader to worker: every unfinished run and who computes what. Ordered by (term, version).
+     *
+     * @param sentAt on the leader's clock
+     */
+    record Plan(long term, long version, long sentAt, List<RunPlan> runs, List<Address> addresses) implements EngineMessage {}
 
     /**
      * Upstream to downstream: the flow leaving a partition at consecutive steps.
@@ -45,13 +54,13 @@ sealed interface EngineMessage {
         WireWriter w = new WireWriter().u8(ENGINE);
         switch (this) {
             case Heartbeat m -> {
-                w.u8(1).str(m.address).i32(m.holdings.size());
+                w.u8(1).str(m.address).i64(m.planTerm).i64(m.planSentAt).i32(m.holdings.size());
                 for (Holding h : m.holdings) {
                     w.str(h.run).i32(h.partition).i64(h.epoch).bool(h.finished).bool(h.diverged).i64(h.fingerprint);
                 }
             }
             case Plan m -> {
-                w.u8(2).i64(m.term).i64(m.version).i32(m.runs.size());
+                w.u8(2).i64(m.term).i64(m.version).i64(m.sentAt).i32(m.runs.size());
                 for (RunPlan p : m.runs) {
                     w.str(p.run);
                     p.scenario.write(w);
@@ -77,15 +86,18 @@ sealed interface EngineMessage {
         EngineMessage m = switch (r.u8()) {
             case 1 -> {
                 String address = r.str();
+                long planTerm = r.i64();
+                long planSentAt = r.i64();
                 List<Holding> holdings = new ArrayList<>();
-                for (int n = r.count(30); n > 0; n--) {
+                for (int n = r.count(26); n > 0; n--) {
                     holdings.add(new Holding(r.str(), r.i32(), r.i64(), r.bool(), r.bool(), r.i64()));
                 }
-                yield new Heartbeat(address, holdings);
+                yield new Heartbeat(address, planTerm, planSentAt, holdings);
             }
             case 2 -> {
                 long term = r.i64();
                 long version = r.i64();
+                long sentAt = r.i64();
                 List<RunPlan> runs = new ArrayList<>();
                 for (int n = r.count(80); n > 0; n--) {
                     String run = r.str();
@@ -100,7 +112,7 @@ sealed interface EngineMessage {
                 for (int n = r.count(8); n > 0; n--) {
                     addresses.add(new Address(r.str(), r.str()));
                 }
-                yield new Plan(term, version, runs, addresses);
+                yield new Plan(term, version, sentAt, runs, addresses);
             }
             case 3 -> new Flow(r.str(), r.i32(), r.i32(), r.i32(), r.doubles());
             case 4 -> new Need(r.str(), r.i32(), r.i32(), r.i32(), r.bool());

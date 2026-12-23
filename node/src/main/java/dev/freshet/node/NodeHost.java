@@ -6,6 +6,9 @@ import dev.freshet.runtime.WireReader;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.function.Consumer;
@@ -27,6 +30,7 @@ final class NodeHost<P extends Program> implements Env {
     private final Runnable onFailure;
     private final RandomGenerator random = RandomGenerator.of("L64X128MixRandom");
     private final ScheduledThreadPoolExecutor loop;
+    private final ExecutorService helper;
     private P program;
     private volatile Thread thread;
     private volatile boolean stopped;
@@ -36,13 +40,24 @@ final class NodeHost<P extends Program> implements Env {
         this.transport = transport;
         this.onFailure = onFailure;
         loop = new ScheduledThreadPoolExecutor(1, r -> thread = new Thread(r, id));
+        // Platform threads: this is computation, and virtual ones would hold shared carriers for as long as it runs.
+        helper = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, id + "-helper");
+            t.setDaemon(true);
+            return t;
+        });
         loop.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
         loop.setRemoveOnCancelPolicy(true);
     }
 
-    /** Builds the program on the node's own thread and starts listening. */
+    /** Builds the program on the node's own thread and starts listening. If that fails, nothing is left running. */
     void start(Function<Env, P> factory) {
-        CompletableFuture.runAsync(() -> program = factory.apply(this), loop).join();
+        try {
+            CompletableFuture.runAsync(() -> program = factory.apply(this), loop).join();
+        } catch (CompletionException e) {
+            stop();
+            throw e.getCause() instanceof RuntimeException cause ? cause : e;
+        }
         transport.listen(this::receive);
     }
 
@@ -65,13 +80,19 @@ final class NodeHost<P extends Program> implements Env {
                 try {
                     task.run();
                 } catch (Throwable t) {
-                    LOG.log(Level.ERROR, id + " failed and stops", t);
-                    stop();
-                    onFailure.run();
+                    fail(t);
                 }
             }, delayMillis, java.util.concurrent.TimeUnit.MILLISECONDS);
         } catch (RejectedExecutionException e) {
             // The node has stopped. Whatever this was, it no longer matters.
+        }
+    }
+
+    private void fail(Throwable t) {
+        if (!stopped) {
+            LOG.log(Level.ERROR, id + " failed and stops", t);
+            stop();
+            onFailure.run();
         }
     }
 
@@ -91,9 +112,13 @@ final class NodeHost<P extends Program> implements Env {
     }
 
     /** Stops at once, as a crash would. */
-    void stop() {
+    synchronized void stop() {
+        if (stopped) {
+            return;
+        }
         stopped = true;
         loop.shutdownNow();
+        helper.shutdownNow();
         transport.close();
         if (thread != Thread.currentThread()) {
             try {
@@ -102,6 +127,9 @@ final class NodeHost<P extends Program> implements Env {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
+        }
+        if (program != null) {
+            program.close();
         }
     }
 
@@ -127,11 +155,19 @@ final class NodeHost<P extends Program> implements Env {
 
     @Override
     public <T> void offload(Supplier<T> work, Consumer<T> done) {
-        // A platform thread: this is computation, and a virtual one would hold a shared carrier for as long as it runs.
-        Thread.ofPlatform().daemon().name(id + "-offload").start(() -> {
-            T result = work.get();
-            post(() -> done.accept(result), 0);
-        });
+        try {
+            helper.execute(() -> {
+                try {
+                    T result = work.get();
+                    post(() -> done.accept(result), 0);
+                } catch (Throwable t) {
+                    // Without its result the node would wait for ever, and look healthy while it does.
+                    fail(t);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            // The node has stopped.
+        }
     }
 
     @Override

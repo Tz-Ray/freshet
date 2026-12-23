@@ -19,6 +19,7 @@ final class ControlState implements StateMachine {
     private static final int ASSIGN = 2;
     private static final int FINISH = 3;
     private static final int DIVERGE = 4;
+    private static final int CANCEL = 5;
 
     static final class Run {
         final Scenario scenario;
@@ -27,6 +28,8 @@ final class ControlState implements StateMachine {
         final boolean[] done;
         long fingerprint;
         boolean diverged;
+        boolean cancelled;
+        private int unfinished;
 
         Run(Scenario scenario, int partitions) {
             this.scenario = scenario;
@@ -34,19 +37,19 @@ final class ControlState implements StateMachine {
             Arrays.fill(owner, "");
             epoch = new long[partitions];
             done = new boolean[partitions];
+            unfinished = partitions;
         }
 
-        boolean complete() {
-            for (boolean d : done) {
-                if (!d) {
-                    return false;
-                }
-            }
-            return true;
+        void finish(int partition) {
+            done[partition] = true;
+            unfinished--;
         }
 
         RunView.State state() {
-            return diverged ? RunView.State.DIVERGED : complete() ? RunView.State.COMPLETE : RunView.State.RUNNING;
+            return diverged ? RunView.State.DIVERGED
+                    : cancelled ? RunView.State.CANCELLED
+                    : unfinished == 0 ? RunView.State.COMPLETE
+                    : RunView.State.RUNNING;
         }
 
         boolean active() {
@@ -75,6 +78,11 @@ final class ControlState implements StateMachine {
         return new WireWriter().u8(DIVERGE).str(run).toBytes();
     }
 
+    /** Its name stays taken: checkpoints under it may still arrive, and must never be mistaken for another run's. */
+    static byte[] cancel(String run) {
+        return new WireWriter().u8(CANCEL).str(run).toBytes();
+    }
+
     @Override
     public byte[] apply(long index, byte[] command) {
         WireReader r = new WireReader(command);
@@ -101,6 +109,10 @@ final class ControlState implements StateMachine {
                     run.diverged = true;
                     yield DONE;
                 }
+                case CANCEL -> {
+                    run.cancelled |= run.active();
+                    yield DONE;
+                }
                 default -> throw new WireReader.MalformedException("unknown command " + kind);
             };
         }
@@ -120,7 +132,7 @@ final class ControlState implements StateMachine {
         if (run.done[partition]) {
             return IGNORED;
         }
-        run.done[partition] = true;
+        run.finish(partition);
         run.fingerprint += fingerprint;
         return DONE;
     }
@@ -131,7 +143,7 @@ final class ControlState implements StateMachine {
         runs.forEach((id, run) -> {
             w.str(id);
             run.scenario.write(w);
-            w.bool(run.diverged).i64(run.fingerprint).i32(run.owner.length);
+            w.bool(run.diverged).bool(run.cancelled).i64(run.fingerprint).i32(run.owner.length);
             for (int p = 0; p < run.owner.length; p++) {
                 w.str(run.owner[p]).i64(run.epoch[p]).bool(run.done[p]);
             }
@@ -147,14 +159,18 @@ final class ControlState implements StateMachine {
             String id = r.str();
             Scenario scenario = Scenario.read(r);
             boolean diverged = r.bool();
+            boolean cancelled = r.bool();
             long fingerprint = r.i64();
             Run run = new Run(scenario, r.count(13));
             run.diverged = diverged;
+            run.cancelled = cancelled;
             run.fingerprint = fingerprint;
             for (int p = 0; p < run.owner.length; p++) {
                 run.owner[p] = r.str();
                 run.epoch[p] = r.i64();
-                run.done[p] = r.bool();
+                if (r.bool()) {
+                    run.finish(p);
+                }
             }
             runs.put(id, run);
         }

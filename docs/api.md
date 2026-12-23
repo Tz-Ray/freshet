@@ -1,12 +1,16 @@
 # HTTP API and configuration
 
 Every coordinator answers every request; one that is not the leader passes it on. JSON everywhere. Errors are
-`{"error": "..."}` with a fitting status. `503` means that there is no leader at the moment: send the same
-request again after a short pause. There is no authentication: run it on a private network.
+`{"error": "..."}` with a fitting status. `503` means that there is no leader at the moment, or no database: send the same
+request again after a short pause.
+
+There is no authentication: run it on a private network. Every `POST` must have `Content-Type: application/json`, which
+keeps web pages from other sites from sending one through a browser on that network.
 
 | Request | Answer |
 |---|---|
 | `POST /api/runs` | `202 {"id"}`. Body below. Repeating a request with the same `id` and scenario is harmless; a different scenario is `409` |
+| `POST /api/runs/{id}/cancel` | `200 {"id"}`. Gives up on the run; what is saved stays readable. A run that has ended stays as it is. The `id` stays taken |
 | `GET /api/runs` | `[{"id","state","partitions","partitionsDone","progress","steps","reaches"}]`, `progress` from 0 to 1 |
 | `GET /api/runs/{id}` | `{"id","state","scenario","fingerprint","progress","parts":[{"worker","epoch","savedSteps","done"}]}` |
 | `GET /api/runs/{id}/network` | `{"reaches":[{"id","downstream","x","y","drainageKm2","partition","gauge"}]}`. Up to 20,000 reaches. `downstream` is -1 at the outlet |
@@ -17,7 +21,7 @@ request again after a short pause. There is no authentication: run it on a priva
 | `GET /metrics` | Prometheus text. Also on workers |
 | `GET /healthz`, `GET /readyz` | `200` if the event loop turns; `200` if it also knows a leader (coordinator) or has a plan (worker) |
 
-`state` is `RUNNING`, `COMPLETE` or `DIVERGED`. `fingerprint` is 16 hex digits covering every flow at every step. It equals
+`state` is `RUNNING`, `COMPLETE`, `CANCELLED` or `DIVERGED`. `fingerprint` is 16 hex digits covering every flow at every step. It equals
 what `freshet reference` prints for the same scenario, or something is wrong.
 
 ```json
@@ -31,12 +35,18 @@ what `freshet reference` prints for the same scenario, or something is wrong.
 All fields have defaults; `{}` is a valid body and gets a generated `id`. An `id` is 1 to 64 letters, digits, dots, dashes or
 underscores, starting with a letter or digit. A partition without an owner has `"worker": null`.
 
+A scenario that no worker could hold is refused with `400` and a hint what to change: more than 2 GiB of state in all, 256
+MiB in one checkpoint, or 500 million hydrograph values. Short steps are what makes state large, because a reach remembers
+its runoff step by step. A coordinator also has to grow the basin once to count its partitions, and refuses more than one
+reach for every 600 bytes of its own heap.
+
 ## Commands
 
 `java -jar freshet.jar <command>`
 
 - `coordinator`, `worker`: one node, configured by environment variables.
-- `dev [--workers 4] [--port 8080] [--speed 4000]`: a whole cluster in one process, results in memory. It also accepts
+- `dev [--workers 4] [--port 8080] [--speed 4000]`: a whole cluster in one process, results in memory. It listens on
+  localhost only. It also accepts
   `POST /api/chaos/{node}/kill` and `/restart`, so failures can be tried from the browser. The speed, in reach-steps per
   second for each partition, is held down so that there is time to watch.
 - `reference [scenario.json]`: computes the scenario on one thread and prints its fingerprint.
@@ -49,7 +59,7 @@ underscores, starting with a letter or digit. A partition without an owner has `
 | `FRESHET_HTTP_PORT` | Port for HTTP, default 8080 |
 | `FRESHET_ADVERTISE` | Workers: `host:port` where others reach this node. Default: own host name and listen port |
 | `FRESHET_DATA_DIR` | Coordinators: directory for the Raft log, default `./data` |
-| `FRESHET_DB_URL`, `FRESHET_DB_USER`, `FRESHET_DB_PASSWORD` | PostgreSQL over JDBC. `FRESHET_DB_PASSWORD_FILE` reads the password from a file |
+| `FRESHET_DB_URL`, `FRESHET_DB_USER`, `FRESHET_DB_PASSWORD` | PostgreSQL over JDBC. The user is `freshet` unless given. `FRESHET_DB_PASSWORD_FILE` reads the password from a file |
 | `FRESHET_UI_DIR` | Coordinators: directory of static files to serve at `/`. Default: the copy inside the jar, if any |
 
 ## Metrics

@@ -10,6 +10,9 @@ public final class Hydrology {
     /** Discharge per unit of drained area at which channel coefficients are evaluated, m3/s per km2. */
     static final double REFERENCE_YIELD = 0.3;
 
+    /** Raise this whenever a change to this package changes any result, so that old checkpoints are not continued. */
+    public static final int VERSION = 2;
+
     private final RiverNetwork network;
     private final double dtSeconds;
     private final Storm.Local[] rain;
@@ -33,9 +36,19 @@ public final class Hydrology {
             rain[i] = storm.at(r.x(), r.y());
             retentionMm[i] = Runoff.retentionMm(r.curveNumber());
             unitHydrograph[i] = UnitHydrograph.fractions(r.lagHours(), dtSeconds / 3600);
-            double reference = REFERENCE_YIELD * StrictMath.max(network.drainageKm2(i), 0.01);
-            routing[i] = Muskingum.cunge(r, reference, dtSeconds);
+            routing[i] = route(network, i, dtSeconds);
         }
+    }
+
+    private static Muskingum route(RiverNetwork network, int reach, double dtSeconds) {
+        double reference = REFERENCE_YIELD * StrictMath.max(network.drainageKm2(reach), 0.01);
+        return Muskingum.cunge(network.reach(reach), reference, dtSeconds);
+    }
+
+    /** Size of a reach's serialized {@link ReachState}. Short steps make it large: it remembers runoff step by step. */
+    public static long stateBytes(RiverNetwork network, int reach, double dtSeconds) {
+        long values = UnitHydrograph.steps(network.reach(reach).lagHours(), dtSeconds / 3600) + (long) route(network, reach, dtSeconds).sections();
+        return ReachState.FIXED_BYTES + 8 * values;
     }
 
     public RiverNetwork network() {

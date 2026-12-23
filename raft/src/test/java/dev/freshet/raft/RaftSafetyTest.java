@@ -8,7 +8,7 @@ import dev.freshet.simkit.SimJournal;
 import dev.freshet.simkit.SimWorld;
 import java.util.Map;
 import java.util.concurrent.atomic.LongAdder;
-import java.util.function.Supplier;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 class RaftSafetyTest {
@@ -23,7 +23,7 @@ class RaftSafetyTest {
         LongAdder answered = new LongAdder();
         LongAdder unanswered = new LongAdder();
         Map<Long, Throwable> failures = SimWorld.sweep(FIRST, SEEDS, seed -> {
-            RaftTrial t = new RaftTrial(seed, SimJournal::new);
+            RaftTrial t = new RaftTrial(seed, w -> new SimJournal());
             crashes.add(t.world.crashes());
             partitions.add(t.chaos.partitions());
             snapshots.add(t.snapshotsInstalled);
@@ -40,7 +40,7 @@ class RaftSafetyTest {
     /** The checks above are only worth something if they notice a broken node. Break it, in ways real systems have been. */
     @Test
     void noticesADiskThatOnlyPretendsToSync() {
-        assertCaught(() -> new SimJournal() {
+        assertCaught(w -> new SimJournal() {
             @Override
             public void sync() {}
         });
@@ -48,7 +48,7 @@ class RaftSafetyTest {
 
     @Test
     void noticesAForgottenVote() {
-        assertCaught(() -> new SimJournal() {
+        assertCaught(w -> new SimJournal() {
             @Override
             public void append(byte[] record) {
                 if (record[0] != 1) { // a term or vote record
@@ -58,16 +58,30 @@ class RaftSafetyTest {
         });
     }
 
-    private static void assertCaught(Supplier<SimJournal> brokenDisk) {
-        Map<Long, Throwable> failures = SimWorld.sweep(1, 150, seed -> new RaftTrial(seed, brokenDisk));
-        System.out.printf("raft: broken disk caught by %d of 150 seeds, e.g. %s%n", failures.size(),
+    /**
+     * Sends its messages first and syncs right after, in the same instant. Only a crash inside the sync itself shows that
+     * this is wrong.
+     */
+    @Test
+    void noticesAnswersSentBeforeTheSync() {
+        assertCaught(w -> new SimJournal() {
+            @Override
+            public void sync() {
+                w.at(0, super::sync);
+            }
+        });
+    }
+
+    private static void assertCaught(Function<SimWorld, SimJournal> brokenDisk) {
+        Map<Long, Throwable> failures = SimWorld.sweep(1, 600, seed -> new RaftTrial(seed, brokenDisk));
+        System.out.printf("raft: broken disk caught by %d of 600 seeds, e.g. %s%n", failures.size(),
                 failures.values().stream().map(Throwable::getMessage).findFirst().map(m -> m.length() > 90 ? m.substring(0, 90) : m).orElse("-"));
         assertFalse(failures.isEmpty(), "the simulation missed a broken disk");
     }
 
     @Test
     void replaysExactly() {
-        assertEquals(new RaftTrial(42, SimJournal::new).world.trace(), new RaftTrial(42, SimJournal::new).world.trace());
+        assertEquals(new RaftTrial(42, w -> new SimJournal()).world.trace(), new RaftTrial(42, w -> new SimJournal()).world.trace());
     }
 
     private static void report(Map<Long, Throwable> failures) {

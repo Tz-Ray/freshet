@@ -26,7 +26,7 @@ public interface Env {
 
     /**
      * Runs work too long for the node's thread somewhere else, then hands the result back on the node's thread. The work
-     * must not touch the node's state.
+     * must not touch anything the node's thread may touch meanwhile. One piece of work runs at a time, in the order given.
      */
     default <T> void offload(Supplier<T> work, Consumer<T> done) {
         T result = work.get();

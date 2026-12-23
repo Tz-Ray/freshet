@@ -13,7 +13,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
+import java.util.function.Function;
 
 /**
  * One simulated life of a Raft group: clients read and write while machines crash, freeze and lose touch, then everything
@@ -39,7 +39,7 @@ final class RaftTrial {
     private int nextKey;
     private long nextValue = 1;
 
-    RaftTrial(long seed, Supplier<SimJournal> disk) {
+    RaftTrial(long seed, Function<SimWorld, SimJournal> disk) {
         world = new SimWorld(seed);
         int size = world.random().nextBoolean() ? 3 : 5;
         for (int i = 0; i < size; i++) {
@@ -72,7 +72,7 @@ final class RaftTrial {
         }
     }
 
-    private Program boot(String id, Env env, Supplier<SimJournal> disk) {
+    private Program boot(String id, Env env, Function<SimWorld, SimJournal> disk) {
         RegisterMachine registers = new RegisterMachine();
         machines.put(id, registers);
         StateMachine watched = new StateMachine() {
@@ -94,7 +94,7 @@ final class RaftTrial {
                 registers.restore(snapshot);
             }
         };
-        RaftNode node = new RaftNode(id, ids, env, world.journal(id, disk), watched, CONFIG, (term, leading) -> {
+        RaftNode node = new RaftNode(id, ids, env, world.journal(id, () -> disk.apply(world)), watched, CONFIG, (term, leading) -> {
             if (leading) {
                 String other = leaders.putIfAbsent(term, id);
                 require(other == null || other.equals(id), "term " + term + " has two leaders");

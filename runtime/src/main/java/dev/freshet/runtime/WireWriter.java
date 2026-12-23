@@ -10,8 +10,9 @@ public final class WireWriter {
     private int size;
 
     private ByteBuffer reserve(int n) {
-        if (size + n > buf.length) {
-            buf = Arrays.copyOf(buf, Math.max(buf.length * 2, size + n));
+        int needed = Math.addExact(size, n);
+        if (needed > buf.length) {
+            buf = Arrays.copyOf(buf, Math.max(buf.length * 2, needed));
         }
         ByteBuffer slot = ByteBuffer.wrap(buf, size, n);
         size += n;

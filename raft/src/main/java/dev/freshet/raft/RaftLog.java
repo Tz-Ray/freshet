@@ -145,6 +145,10 @@ final class RaftLog {
         dirty = true;
     }
 
+    void close() {
+        journal.close();
+    }
+
     void flush() {
         if (dirty) {
             journal.sync();

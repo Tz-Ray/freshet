@@ -1,10 +1,14 @@
 package dev.freshet.engine;
 
 import dev.freshet.hydro.Hydrology;
+import dev.freshet.hydro.RiverNetwork;
 import dev.freshet.hydro.Storm;
 import dev.freshet.hydro.SyntheticBasin;
 import dev.freshet.runtime.WireReader;
 import dev.freshet.runtime.WireWriter;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 
 /**
  * What to simulate. Every node builds the same basin and storm from it, so it is all that has to be shared.
@@ -16,6 +20,10 @@ public record Scenario(
         long seed, int reaches, int gaugeEvery, int steps, double dtSeconds, Storm storm, int partitions, int checkpointEvery) {
     public static final int MAX_REACHES = 5_000_000;
     public static final int MAX_STEPS = 1_000_000;
+    /** PostgreSQL stores at most 1 GiB in one value, and a worker has to hold several of these at once. */
+    static final long MAX_CHECKPOINT_BYTES = 256L << 20;
+    static final long MAX_BASIN_BYTES = 2L << 30;
+    static final long MAX_STORED_FLOWS = 500_000_000;
 
     public Scenario {
         range("reaches", reaches, 1, MAX_REACHES);
@@ -38,15 +46,56 @@ public record Scenario(
         return new Hydrology(SyntheticBasin.generate(seed, reaches, gaugeEvery), storm, dtSeconds);
     }
 
-    /** How many partitions this scenario really gets. Builds the basin, so it takes a while for a large one. */
+    /**
+     * How many partitions this scenario really gets. Builds the basin, so it takes a while for a large one.
+     *
+     * @throws IllegalArgumentException if it needs more memory or storage than a worker can be expected to have
+     */
     public int countPartitions() {
-        return new Partitioning(SyntheticBasin.generate(seed, reaches, gaugeEvery), partitions).count();
+        long gauges = 1 + (reaches - 1) / gaugeEvery;
+        limit("hydrograph values", gauges * steps, MAX_STORED_FLOWS, "gauge fewer reaches or take fewer steps");
+        RiverNetwork net = SyntheticBasin.generate(seed, reaches, gaugeEvery);
+        Partitioning parts = new Partitioning(net, partitions);
+        long basin = 0;
+        for (int p = 0; p < parts.count(); p++) {
+            long bytes = 0;
+            for (int reach : parts.members(p)) {
+                bytes += Hydrology.stateBytes(net, reach, dtSeconds);
+                bytes += net.reach(reach).gauge() ? 8L * Math.min(steps, checkpointEvery) : 0;
+            }
+            limit("bytes in one checkpoint", bytes, MAX_CHECKPOINT_BYTES, "use more partitions, a longer dtSeconds or a shorter checkpointEvery");
+            basin += bytes;
+        }
+        limit("bytes of state", basin, MAX_BASIN_BYTES, "use fewer reaches or a longer dtSeconds");
+        return parts.count();
+    }
+
+    private static void limit(String what, long value, long max, String instead) {
+        if (value > max) {
+            throw new IllegalArgumentException("the scenario needs " + value + " " + what + ", more than " + max + ": " + instead);
+        }
+    }
+
+    /**
+     * The name under which a run's checkpoints and results are kept. It contains a digest of the scenario, so that two
+     * runs which happen to share a name can never continue from each other's checkpoints. That can happen when the
+     * coordinators lose their log and the database does not.
+     */
+    public String storedAs(String run) {
+        WireWriter w = new WireWriter().i32(Hydrology.VERSION);
+        write(w);
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(w.toBytes());
+            return run + "#" + HexFormat.of().formatHex(digest, 0, 8);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e); // every Java platform has SHA-256
+        }
     }
 
     void write(WireWriter w) {
         w.i64(seed).i32(reaches).i32(gaugeEvery).i32(steps).f64(dtSeconds).i32(partitions).i32(checkpointEvery);
         w.f64(storm.depthMm()).f64(storm.centreX()).f64(storm.centreY());
-        w.f64(storm.radiusKm()).f64(storm.speedKmh()).f64(storm.headingRad());
+        w.f64(storm.radiusKm()).f64(storm.speedKmh()).f64(storm.headingDeg());
     }
 
     static Scenario read(WireReader r) {
@@ -57,7 +106,13 @@ public record Scenario(
         double dt = r.f64();
         int partitions = r.i32();
         int every = r.i32();
-        Storm storm = new Storm(r.f64(), r.f64(), r.f64(), r.f64(), r.f64(), r.f64());
-        return new Scenario(seed, reaches, gaugeEvery, steps, dt, storm, partitions, every);
+        double[] storm = new double[6];
+        java.util.Arrays.setAll(storm, i -> r.f64());
+        try {
+            return new Scenario(seed, reaches, gaugeEvery, steps, dt,
+                    new Storm(storm[0], storm[1], storm[2], storm[3], storm[4], storm[5]), partitions, every);
+        } catch (IllegalArgumentException e) {
+            throw new WireReader.MalformedException(e.getMessage());
+        }
     }
 }

@@ -11,6 +11,7 @@ import dev.freshet.raft.RaftNode;
 import dev.freshet.runtime.Env;
 import dev.freshet.runtime.Journal;
 import dev.freshet.runtime.Program;
+import dev.freshet.runtime.WireReader;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -29,7 +30,8 @@ import java.util.random.RandomGenerator;
 public final class Coordinator implements Program {
     /**
      * @param planMillis how often the leader reviews assignments
-     * @param deadAfterMillis silence after which a worker is presumed dead. A wrong guess costs work, never correctness
+     * @param deadAfterMillis silence after which a worker is presumed dead. A wrong guess costs work, never correctness. A
+     *     worker that no plan has reached for twice as long is treated the same: it talks but cannot be told anything
      * @param rebalanceMillis shortest time between two moves made only to even out the load
      */
     public record Config(int planMillis, int deadAfterMillis, int rebalanceMillis, RaftConfig raft) {
@@ -38,7 +40,12 @@ public final class Coordinator implements Program {
 
     public enum Submitted { ACCEPTED, NOT_LEADER, CONFLICT, UNKNOWN }
 
-    private record WorkerInfo(long heardAt, String address, List<Holding> holdings) {}
+    public enum Cancelled { ACCEPTED, NOT_LEADER, NO_SUCH_RUN, UNKNOWN }
+
+    private static final int FORGET_MILLIS = 60_000;
+
+    /** @param reachedAt when the latest plan was sent that this worker is known to have received */
+    private record WorkerInfo(long heardAt, long reachedAt, String address, List<Holding> holdings) {}
 
     private record PartKey(String run, int partition) {}
 
@@ -127,6 +134,19 @@ public final class Coordinator implements Program {
         }));
     }
 
+    /** Gives up on a run. What it has computed so far stays. A run that has ended already stays as it is. */
+    public void cancel(String run, Consumer<Cancelled> reply) {
+        if (!raft.isLeader()) {
+            reply.accept(Cancelled.NOT_LEADER);
+            return;
+        }
+        raft.propose(ControlState.cancel(run), (outcome, result) -> reply.accept(switch (outcome) {
+            case APPLIED -> result[0] == ControlState.DONE ? Cancelled.ACCEPTED : Cancelled.NO_SUCH_RUN;
+            case REFUSED -> Cancelled.NOT_LEADER;
+            case UNKNOWN -> Cancelled.UNKNOWN;
+        }));
+    }
+
     /** Reads every run. The answer is null if this node cannot be sure it is current. */
     public void runs(Consumer<List<RunView>> reply) {
         raft.read(ok -> reply.accept(ok ? state.runs.keySet().stream().map(state::view).toList() : null));
@@ -168,6 +188,9 @@ public final class Coordinator implements Program {
 
     @Override
     public void onMessage(String from, byte[] payload) {
+        if (payload.length == 0) {
+            throw new WireReader.MalformedException("empty message");
+        }
         if (payload[0] == EngineMessage.RAFT) {
             raft.onMessage(from, Arrays.copyOfRange(payload, 1, payload.length));
         } else if (EngineMessage.decode(payload) instanceof Heartbeat h && raft.isReady()) {
@@ -176,12 +199,20 @@ public final class Coordinator implements Program {
     }
 
     private void onHeartbeat(String worker, Heartbeat h) {
-        workers.put(worker, new WorkerInfo(env.now(), h.address(), h.holdings()));
+        WorkerInfo before = workers.get(worker);
+        long reachedAt = before == null ? env.now() : before.reachedAt;
+        if (h.planTerm() == raft.term()) {
+            reachedAt = Math.max(reachedAt, h.planSentAt());
+        }
+        workers.put(worker, new WorkerInfo(env.now(), reachedAt, h.address(), h.holdings()));
         env.learnAddress(worker, h.address());
         for (Holding held : h.holdings()) {
             ControlState.Run run = state.runs.get(held.run());
             if (run == null || !run.active()) {
                 continue;
+            }
+            if (held.partition() < 0 || held.partition() >= run.done.length) {
+                throw new WireReader.MalformedException("no partition " + held.partition() + " in run " + held.run());
             }
             if (held.diverged()) {
                 decide(held.run(), held.partition(), ControlState.diverge(held.run()));
@@ -201,11 +232,11 @@ public final class Coordinator implements Program {
         });
         List<Address> addresses = new ArrayList<>();
         workers.forEach((id, w) -> addresses.add(new Address(id, w.address)));
-        env.send(worker, new Plan(raft.term(), raft.applied(), plans, addresses).encode());
+        env.send(worker, new Plan(raft.term(), raft.applied(), env.now(), plans, addresses).encode());
     }
 
     private boolean alive(WorkerInfo w) {
-        return env.now() - w.heardAt < config.deadAfterMillis();
+        return env.now() - w.heardAt < config.deadAfterMillis() && env.now() - w.reachedAt < 2L * config.deadAfterMillis();
     }
 
     private void decide(String run, int partition, byte[] command) {
@@ -223,6 +254,7 @@ public final class Coordinator implements Program {
         if (!raft.isReady() || now - leadingSince < config.deadAfterMillis()) {
             return;
         }
+        workers.values().removeIf(w -> now - w.heardAt > FORGET_MILLIS);
         Map<String, Integer> load = new HashMap<>();
         workers.forEach((id, w) -> {
             if (alive(w)) {
@@ -262,6 +294,11 @@ public final class Coordinator implements Program {
     private void assign(PartKey key, String worker) {
         long epoch = state.runs.get(key.run).epoch[key.partition] + 1;
         decide(key.run, key.partition, ControlState.assign(key.run, key.partition, epoch, worker));
+    }
+
+    @Override
+    public void close() {
+        raft.close();
     }
 
     private static String extreme(Map<String, Integer> load, boolean most) {

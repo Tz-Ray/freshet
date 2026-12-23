@@ -1,9 +1,16 @@
 package dev.freshet.engine;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.freshet.hydro.SequentialRun;
+import dev.freshet.hydro.Storm;
+import dev.freshet.raft.RaftNode;
+import dev.freshet.simkit.SimJournal;
 import dev.freshet.simkit.SimWorld;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.LongAccumulator;
 import java.util.concurrent.atomic.LongAdder;
@@ -33,6 +40,46 @@ class EngineFaultTest {
             throw new AssertionError(failures.size() + " seeds failed: " + failures.keySet() + "; seed " + first.getKey(), first.getValue());
         }
         assertTrue(resumed.sum() > SEEDS && moved.sum() > SEEDS && crashes.sum() > 5L * SEEDS);
+    }
+
+    /**
+     * Nothing fails here, but the two workers have far more partitions than they can go through before a coordinator
+     * would take a silent one for dead, and a basin that takes long to prepare. None may be taken away from them.
+     */
+    @Test
+    void busyWorkersAreNotTakenForDead() {
+        SimWorld world = new SimWorld(1);
+        world.offloadMillis(20);
+        List<String> ids = List.of("c0", "c1", "c2");
+        Map<String, Coordinator> coordinators = new HashMap<>();
+        SimRunStore store = new SimRunStore(world);
+        for (String id : ids) {
+            world.add(id, env -> {
+                Coordinator c = new Coordinator(id, ids, env, world.journal(id, SimJournal::new), Coordinator.Config.DEFAULT, RaftNode.Listener.NONE);
+                coordinators.put(id, c);
+                return c;
+            });
+        }
+        for (String id : List.of("w0", "w1")) {
+            world.add(id, env -> new Worker(id, id, ids, env, store.as(env), new Worker.Config(200, 20_000, 0, 200), new Worker.Listener() {
+                @Override
+                public void computed(int reachSteps) {
+                    world.busy(id, reachSteps / 50);
+                }
+            }));
+        }
+        Scenario s = new Scenario(3, 2000, 50, 400, 900, new Storm(90, 0, 0, 30, 25, 40), 300, 400);
+        RunView[] seen = {null};
+        world.at(3000, () -> coordinators.values().stream().filter(Coordinator::isLeader)
+                .forEach(c -> c.submit("r", s, s.countPartitions(), r -> { })));
+        for (int t = 4000; t < 60_000 && (seen[0] == null || seen[0].state() == RunView.State.RUNNING); t += 500) {
+            world.runUntil(t);
+            coordinators.values().stream().filter(Coordinator::isLeader).forEach(c -> c.run("r", (known, view) -> seen[0] = view));
+        }
+        assertEquals(RunView.State.COMPLETE, seen[0].state());
+        assertEquals(new SequentialRun(s.build(), s.steps()).fingerprint(), seen[0].fingerprint());
+        assertTrue(seen[0].parts().size() > 150, seen[0].parts().size() + " partitions");
+        seen[0].parts().forEach(p -> assertEquals(1, p.epoch(), "times a partition was handed out"));
     }
 
     /** Leaves out the values the partition below still needed. Two neighbours dying together must then lose water. */

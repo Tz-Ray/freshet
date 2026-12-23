@@ -31,11 +31,14 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
@@ -47,7 +50,11 @@ final class HttpApi implements AutoCloseable {
     private static final int MAX_BODY = 64 * 1024;
     private static final int MAX_NETWORK = 20_000;
     private static final int MAX_FRAME_VALUES = 200_000;
+    private static final int BASIN_SECONDS = 120;
+    /** Growing and cutting up a basin works with 300. The other half of the memory is for everything else in the process. */
+    private static final int BYTES_PER_REACH = 600;
     private static final String FORWARDED = "X-Freshet-Forwarded";
+    private static final Pattern LOCAL = Pattern.compile("(localhost|127\\.0\\.0\\.1|\\[::1])(:\\d+)?");
 
     /** Ends a request with a status and a message. */
     private static final class Refusal extends RuntimeException {
@@ -76,15 +83,20 @@ final class HttpApi implements AutoCloseable {
         }
     };
 
-    HttpApi(int port, Metrics metrics, Cluster cluster, Results results, Path uiDirectory) throws IOException {
+    /** Growing a basin takes a processor and much memory, so it happens one at a time. */
+    private final ThreadPoolExecutor basins = new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(4),
+            r -> Thread.ofPlatform().daemon().name("basins").unstarted(r));
+    private final boolean localOnly;
+
+    /** @param place where to listen. On a loopback address, only requests that name this machine are answered */
+    HttpApi(InetSocketAddress place, Metrics metrics, Cluster cluster, Results results, Path uiDirectory) throws IOException {
         this.metrics = metrics;
         this.cluster = cluster;
         this.results = results;
         this.uiDirectory = uiDirectory;
-        server = HttpServer.create(new InetSocketAddress(port), 0);
-        server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
-        server.createContext("/", this::handle);
-        server.start();
+        localOnly = place.getAddress().isLoopbackAddress();
+        basins.allowCoreThreadTimeOut(true);
+        server = Http.serve(place, this::handle);
     }
 
     int port() {
@@ -94,6 +106,7 @@ final class HttpApi implements AutoCloseable {
     @Override
     public void close() {
         server.stop(0);
+        basins.shutdownNow();
     }
 
     private void handle(HttpExchange x) throws IOException {
@@ -104,6 +117,9 @@ final class HttpApi implements AutoCloseable {
                 fail(x, e.status, e.getMessage());
             } catch (IllegalArgumentException e) {
                 fail(x, 400, e.getMessage());
+            } catch (Results.Unavailable e) {
+                LOG.log(Level.WARNING, "{0}: {1}", x.getRequestURI().getPath(), e.getCause().getMessage());
+                fail(x, 503, e.getMessage() + "; try again");
             } catch (JsonProcessingException e) {
                 fail(x, 400, "not valid JSON");
             } catch (RuntimeException e) {
@@ -116,6 +132,7 @@ final class HttpApi implements AutoCloseable {
     private void route(HttpExchange x) throws IOException {
         String method = x.getRequestMethod();
         String path = x.getRequestURI().getPath();
+        checkOrigin(x, method);
         switch (path) {
             case "/metrics" -> send(x, 200, "text/plain; version=0.0.4; charset=utf-8", metrics.scrape().getBytes(StandardCharsets.UTF_8));
             case "/healthz" -> {
@@ -136,6 +153,20 @@ final class HttpApi implements AutoCloseable {
                     api(x, method, path.substring(5).split("/", -1));
                 }
             }
+        }
+    }
+
+    /**
+     * Any page open in a browser on this network can send requests here. It cannot read the answers, and it cannot send
+     * JSON without asking first, which nothing here ever allows. So whatever changes something has to say that it is JSON.
+     */
+    private void checkOrigin(HttpExchange x, String method) {
+        if (localOnly && !LOCAL.matcher(Objects.requireNonNullElse(x.getRequestHeaders().getFirst("Host"), "")).matches()) {
+            throw new Refusal(403, "this server only answers to localhost"); // a foreign name that was made to point here
+        }
+        String type = Objects.requireNonNullElse(x.getRequestHeaders().getFirst("Content-Type"), "");
+        if (method.equals("POST") && !type.split(";")[0].strip().equalsIgnoreCase("application/json")) {
+            throw new Refusal(415, "send Content-Type: application/json");
         }
     }
 
@@ -172,6 +203,9 @@ final class HttpApi implements AutoCloseable {
         }
         if (p.length == 1 && method.equals("POST")) {
             submit(x, body);
+        } else if (p.length == 3 && p[2].equals("cancel")) {
+            only("POST", method);
+            cancel(x, p[1]);
         } else {
             only("GET", method);
             if (p.length == 1) {
@@ -210,7 +244,7 @@ final class HttpApi implements AutoCloseable {
         } else if (p.length == 3 && p[2].equals("peaks")) {
             int limit = integer(query, "limit", 20, 1, 1000);
             ArrayNode out = json.createArrayNode();
-            for (Results.Peak k : results.peaks(p[1], limit)) {
+            for (Results.Peak k : results.peaks(s.storedAs(p[1]), limit)) {
                 out.addObject().put("reach", k.reach()).put("peakFlow", k.peakFlow()).put("peakStep", k.peakStep())
                         .put("volume", k.flowSum() * s.dtSeconds()).put("rank", out.size());
             }
@@ -219,12 +253,12 @@ final class HttpApi implements AutoCloseable {
             int from = integer(query, "from", 0, 0, s.steps());
             int to = integer(query, "to", s.steps(), from, s.steps());
             int stride = integer(query, "stride", 1, 1, Scenario.MAX_STEPS);
-            sendJson(x, 200, frames(p[1], s, from, to, stride));
+            sendJson(x, 200, frames(s.storedAs(p[1]), s, from, to, stride));
         } else if (p.length == 4 && p[2].equals("gauges")) {
             int reach = number("reach", p[3], 0, s.reaches() - 1);
             ObjectNode n = json.createObjectNode().put("reach", reach).put("dtSeconds", s.dtSeconds()).put("firstStep", 0);
             ArrayNode flows = n.putArray("flows");
-            for (double f : results.series(p[1], reach)) {
+            for (double f : results.series(s.storedAs(p[1]), reach)) {
                 flows.add(f);
             }
             sendJson(x, 200, n);
@@ -298,11 +332,42 @@ final class HttpApi implements AutoCloseable {
         if (!RUN_ID.matcher(id).matches()) {
             throw new Refusal(400, "id must be 1 to 64 letters, digits, dots, dashes or underscores");
         }
-        int partitions = s.countPartitions();
+        Answer known = ask((c, answer) -> c.run(id, (sure, view) -> answer.complete(new Answer(sure, view))));
+        if (known.view != null && known.view.scenario().equals(s)) {
+            sendJson(x, 202, json.createObjectNode().put("id", id)); // a repeated request; no need to grow the basin again
+            return;
+        }
+        int partitions = countPartitions(s);
         Coordinator.Submitted result = ask((c, answer) -> c.submit(id, s, partitions, answer::complete));
         switch (result) {
             case ACCEPTED -> sendJson(x, 202, json.createObjectNode().put("id", id));
             case CONFLICT -> throw new Refusal(409, "run " + id + " exists with a different scenario");
+            case NOT_LEADER, UNKNOWN -> throw new Refusal(503, "the leader changed; send the same request again");
+        }
+    }
+
+    private int countPartitions(Scenario s) {
+        long most = Runtime.getRuntime().maxMemory() / BYTES_PER_REACH;
+        if (s.reaches() > most) {
+            throw new Refusal(400, "the coordinator has memory for basins of up to " + most + " reaches");
+        }
+        try {
+            return basins.submit(s::countPartitions).get(BASIN_SECONDS, TimeUnit.SECONDS);
+        } catch (RejectedExecutionException | TimeoutException e) {
+            throw new Refusal(503, "busy with other basins; try again later");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new Refusal(503, "interrupted");
+        } catch (ExecutionException e) {
+            throw e.getCause() instanceof IllegalArgumentException bad ? bad : new IllegalStateException(e.getCause());
+        }
+    }
+
+    private void cancel(HttpExchange x, String id) throws IOException {
+        Coordinator.Cancelled result = ask((c, answer) -> c.cancel(id, answer::complete));
+        switch (result) {
+            case ACCEPTED -> sendJson(x, 200, json.createObjectNode().put("id", id));
+            case NO_SUCH_RUN -> throw new Refusal(404, "no such run");
             case NOT_LEADER, UNKNOWN -> throw new Refusal(503, "the leader changed; send the same request again");
         }
     }
@@ -322,7 +387,7 @@ final class HttpApi implements AutoCloseable {
     private int[] savedSteps(RunView v) {
         int[] out = new int[v.parts().size()];
         boolean allDone = v.parts().stream().allMatch(RunView.Part::done);
-        Map<Integer, Integer> saved = allDone ? Map.of() : results.savedSteps(v.run());
+        Map<Integer, Integer> saved = allDone ? Map.of() : results.savedSteps(v.scenario().storedAs(v.run()));
         for (int p = 0; p < out.length; p++) {
             out[p] = v.parts().get(p).done() ? v.scenario().steps() : saved.getOrDefault(p, 0);
         }
@@ -380,8 +445,11 @@ final class HttpApi implements AutoCloseable {
         if (target.isEmpty() || x.getRequestHeaders().containsKey(FORWARDED)) {
             throw new Refusal(503, "no leader at the moment; try again");
         }
-        URI uri = target.get().resolve(x.getRequestURI().toString());
-        HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(10)).header(FORWARDED, "1")
+        // Built from parts, because a request may name another server in full.
+        String query = x.getRequestURI().getRawQuery();
+        URI uri = URI.create(target.get() + x.getRequestURI().getRawPath() + (query == null ? "" : "?" + query));
+        Duration patience = Duration.ofSeconds(method.equals("POST") ? BASIN_SECONDS + 10 : 40);
+        HttpRequest request = HttpRequest.newBuilder(uri).timeout(patience).header(FORWARDED, "1").header("Content-Type", "application/json")
                 .method(method, body.length == 0 ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofByteArray(body)).build();
         try {
             HttpResponse<byte[]> r = client.send(request, HttpResponse.BodyHandlers.ofByteArray());

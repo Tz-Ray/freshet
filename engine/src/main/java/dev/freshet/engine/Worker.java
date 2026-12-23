@@ -21,11 +21,12 @@ import java.util.TreeMap;
 /**
  * Computes the partitions the coordinators give it, passes flow to the workers below, and saves checkpoints.
  *
- * <p>One worker uses one core. It works in short turns so that messages never wait long. More cores means more workers.
+ * <p>One worker computes on one core, and a second thread prepares basins and packs checkpoints. More cores means more
+ * workers. It works in short turns, because a worker that does not answer for a moment is taken for dead.
  */
 public final class Worker implements Program {
     /**
-     * @param turn reach-steps computed before looking at messages again
+     * @param turn reach-steps computed, over all partitions together, before looking at messages again
      * @param pauseMillis rest between turns. Zero in production; simulations use it to make computing take time
      * @param retryMillis how long to wait for flow, or for the store, before asking again
      */
@@ -63,35 +64,33 @@ public final class Worker implements Program {
     private static final class Task {
         final Key key;
         final Prepared prepared;
-        final PartitionTask compute;
+        final String storedAs;
+        PartitionTask compute;
+        long[] askedAt;
         long epoch;
+        /** Whether {@code compute} exists and is up to date. Until then nothing but the work in progress may touch it. */
         boolean loaded;
+        /** A checkpoint is being packed, so the state must not change. */
+        boolean packing;
         boolean saving;
         boolean diverged;
         int captured;
         int saved;
         int sent;
-        Long fingerprint;
-        final long[] askedAt;
 
         Task(Key key, long epoch, Prepared prepared) {
             this.key = key;
             this.epoch = epoch;
             this.prepared = prepared;
-            compute = new PartitionTask(key.run, key.partition, prepared.scenario, prepared.hydrology, prepared.parts);
-            askedAt = new long[compute.inputs().length];
-            java.util.Arrays.fill(askedAt, Long.MIN_VALUE / 2);
+            storedAs = prepared.scenario.storedAs(key.run);
+        }
+
+        PartitionTask build() {
+            return new PartitionTask(storedAs, key.partition, prepared.scenario, prepared.hydrology, prepared.parts);
         }
 
         boolean finished() {
-            return saved == prepared.scenario.steps();
-        }
-
-        long fingerprint() {
-            if (fingerprint == null) {
-                fingerprint = compute.fingerprint();
-            }
-            return fingerprint;
+            return loaded && saved == prepared.scenario.steps();
         }
     }
 
@@ -103,13 +102,17 @@ public final class Worker implements Program {
     private final Config config;
     private final Listener listener;
 
-    private final Map<Key, Task> tasks = new TreeMap<>();
+    private final TreeMap<Key, Task> tasks = new TreeMap<>();
     private final Map<String, Prepared> prepared = new HashMap<>();
     private final Set<String> preparing = new HashSet<>();
     private Map<String, RunPlan> plans = Map.of();
     private long planTerm = -1;
     private long planVersion = -1;
+    /** When, on the leader's clock, the leader sent the latest plan that arrived here. */
+    private long planSentAt;
     private boolean turnScheduled;
+    /** The partition computed last. The next turn goes on after it. */
+    private Key latest = new Key("", 0);
 
     /** @param address where other nodes can reach this one, in whatever form the transport understands */
     public Worker(String id, String address, List<String> coordinators, Env env, RunStore store, Config config, Listener listener) {
@@ -128,10 +131,10 @@ public final class Worker implements Program {
         env.schedule(config.heartbeatMillis(), this::heartbeat);
         List<Holding> holdings = new ArrayList<>();
         for (Task t : tasks.values()) {
-            long fingerprint = t.finished() ? t.fingerprint() : 0;
+            long fingerprint = t.finished() ? t.compute.fingerprint() : 0;
             holdings.add(new Holding(t.key.run, t.key.partition, t.epoch, t.finished(), t.diverged, fingerprint));
         }
-        byte[] beat = new Heartbeat(address, holdings).encode();
+        byte[] beat = new Heartbeat(address, planTerm, planSentAt, holdings).encode();
         for (String c : coordinators) {
             env.send(c, beat);
         }
@@ -162,6 +165,7 @@ public final class Worker implements Program {
         if (m.term() < planTerm || m.term() == planTerm && m.version() < planVersion) {
             return;
         }
+        planSentAt = m.term() == planTerm ? Math.max(planSentAt, m.sentAt()) : m.sentAt();
         planTerm = m.term();
         planVersion = m.version();
         m.addresses().forEach(a -> env.learnAddress(a.worker(), a.address()));
@@ -198,10 +202,21 @@ public final class Worker implements Program {
             if (t == null) {
                 t = new Task(key, slot.epoch(), shared);
                 tasks.put(key, t);
-                load(t);
+                build(t);
             }
             t.epoch = slot.epoch();
         }
+    }
+
+    private void build(Task t) {
+        env.offload(t::build, built -> {
+            t.compute = built;
+            t.askedAt = new long[built.inputs().length];
+            java.util.Arrays.fill(t.askedAt, Long.MIN_VALUE / 2);
+            if (!gone(t)) {
+                load(t);
+            }
+        });
     }
 
     private static Prepared prepare(Scenario s) {
@@ -219,7 +234,7 @@ public final class Worker implements Program {
     }
 
     private void load(Task t) {
-        store.latest(t.key.run, t.key.partition, result -> {
+        store.latest(t.storedAs, t.key.partition, result -> {
             if (gone(t)) {
                 return;
             }
@@ -231,16 +246,29 @@ public final class Worker implements Program {
                 });
                 return;
             }
-            result.found().filter(c -> c.step() > t.compute.step()).ifPresent(c -> {
-                t.compute.restore(c);
-                t.saved = t.captured = c.step();
-                t.sent = t.compute.outletTo();
-                listener.resumed(t.key.run, t.key.partition, c.step());
+            Checkpoint found = result.found().orElse(null);
+            if (found == null || found.step() <= t.compute.step()) {
+                loaded(t);
+                return;
+            }
+            env.offload(() -> {
+                t.compute.restore(found);
+                return found.step();
+            }, step -> {
+                if (!gone(t)) {
+                    t.saved = t.captured = step;
+                    t.sent = t.compute.outletTo();
+                    listener.resumed(t.key.run, t.key.partition, step);
+                    loaded(t);
+                }
             });
-            t.loaded = true;
-            askForMissing(t);
-            wake();
         });
+    }
+
+    private void loaded(Task t) {
+        t.loaded = true;
+        askForMissing(t);
+        wake();
     }
 
     // --- Computing.
@@ -254,34 +282,53 @@ public final class Worker implements Program {
 
     private void turn() {
         turnScheduled = false;
-        boolean progress = false;
-        for (Task t : List.copyOf(tasks.values())) {
-            progress |= work(t);
+        List<Task> round = new ArrayList<>(tasks.tailMap(latest, false).values());
+        round.addAll(tasks.headMap(latest, true).values());
+        int left = config.turn();
+        for (Task t : round) {
+            int done = work(t, left);
+            if (done > 0) {
+                latest = t.key;
+                left -= done;
+            }
+            if (left <= 0) {
+                break;
+            }
         }
-        if (progress) {
+        if (left < config.turn()) {
             wake();
         }
     }
 
-    private boolean work(Task t) {
-        if (!t.loaded || t.diverged) {
-            return false;
+    /** Computes up to about {@code budget} reach-steps of one partition and returns how many it computed. */
+    private int work(Task t, int budget) {
+        if (!t.loaded || t.diverged || t.packing) {
+            return 0;
         }
         if (t.compute.atCheckpoint() && t.compute.step() > t.captured) {
             if (t.saving) {
-                return false; // the previous one is still on its way
+                return 0; // the previous one is still on its way
             }
             t.captured = t.compute.step();
             t.saving = true;
-            save(t, t.compute.checkpoint());
+            t.packing = true;
+            env.offload(t.compute.checkpoint(), c -> {
+                t.packing = false;
+                if (!gone(t)) {
+                    save(t, c);
+                    wake();
+                }
+            });
+            return 0;
         }
-        int taken = t.compute.advance(Math.max(1, config.turn() / t.compute.size()));
-        if (taken == 0) {
-            return false;
+        int done = t.compute.advance(budget);
+        if (done > 0) {
+            listener.computed(done);
         }
-        listener.computed(taken * t.compute.size());
-        push(t, t.sent);
-        return true;
+        if (t.compute.outletTo() > t.sent) {
+            push(t, t.sent);
+        }
+        return done;
     }
 
     private void save(Task t, Checkpoint c) {
@@ -294,7 +341,7 @@ public final class Worker implements Program {
                     t.saving = false;
                     t.saved = Math.max(t.saved, c.step());
                     listener.saved(c.state().length);
-                    for (int k = 0; k < t.compute.inputs().length; k++) {
+                    for (int k = 0; t.loaded && k < t.compute.inputs().length; k++) {
                         need(t, k, false);
                     }
                     wake();
@@ -338,7 +385,8 @@ public final class Worker implements Program {
 
     private void onFlow(Flow m) {
         Prepared shared = prepared.get(m.run());
-        Task t = shared == null ? null : tasks.get(new Key(m.run(), shared.parts.downstream(m.partition())));
+        Task t = shared == null || m.partition() < 0 || m.partition() >= shared.parts.count() ? null
+                : tasks.get(new Key(m.run(), shared.parts.downstream(m.partition())));
         if (t == null || !t.loaded || t.diverged) {
             return;
         }

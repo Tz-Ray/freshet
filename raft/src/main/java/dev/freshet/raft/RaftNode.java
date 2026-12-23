@@ -85,6 +85,7 @@ public final class RaftNode implements Program {
     private long round;
     private long broadcastAt;
     private boolean wantBroadcast;
+    private boolean finishScheduled;
 
     private final List<Outgoing> outbox = new ArrayList<>();
 
@@ -144,8 +145,7 @@ public final class RaftNode implements Program {
         }
         log.append(new Entry(log.term(), command));
         pending.put(log.lastIndex(), new Pending(log.term(), reply));
-        wantBroadcast = true;
-        finish();
+        broadcastSoon();
     }
 
     /**
@@ -158,8 +158,24 @@ public final class RaftNode implements Program {
             return;
         }
         reads.add(new Read(round + 1, Math.max(commit, openedAt), reply));
+        broadcastSoon();
+    }
+
+    /** Whatever else is asked for before this node's thread moves on shares one sync and one round of messages. */
+    private void broadcastSoon() {
         wantBroadcast = true;
-        finish();
+        if (!finishScheduled) {
+            finishScheduled = true;
+            env.schedule(0, () -> {
+                finishScheduled = false;
+                finish();
+            });
+        }
+    }
+
+    @Override
+    public void close() {
+        log.close();
     }
 
     // --- Inputs.

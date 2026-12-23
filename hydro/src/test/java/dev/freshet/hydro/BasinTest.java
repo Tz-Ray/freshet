@@ -13,7 +13,7 @@ import java.util.SplittableRandom;
 import org.junit.jupiter.api.Test;
 
 class BasinTest {
-    private static final Storm STORM = new Storm(120, 0, 0, 40, 30, 0.8);
+    private static final Storm STORM = new Storm(120, 0, 0, 40, 30, 45);
 
     private static Reach reach(int id, int down) {
         return new Reach(id, down, 1, 80, 1, 1000, 0.01, 0.03, 10, 0, 0, true);
@@ -48,6 +48,44 @@ class BasinTest {
             assertTrue(m.c1() >= 0 && m.c2() >= 0 && m.c3() >= 0, m + " for " + r);
             assertEquals(1, m.c1() + m.c2() + m.c3(), 1e-12);
         }
+    }
+
+    /**
+     * A flood wave travels at 5/3 of the water's speed (Kleitz-Seddon with Manning's formula in a wide channel), and must
+     * take the same time down a reach whatever the length of a step. The delay of a routing step is the mean of its
+     * response to a pulse, (c2 + c3) / (1 - c3) steps per section.
+     */
+    @Test
+    void wavesTakeAsLongAsTheChannelIsLong() {
+        SplittableRandom rnd = new SplittableRandom(8);
+        for (int i = 0; i < 100_000; i++) {
+            double length = Math.exp(rnd.nextDouble(5, 11));
+            double slope = Math.exp(rnd.nextDouble(-10, -2));
+            double n = rnd.nextDouble(0.02, 0.15);
+            double width = Math.exp(rnd.nextDouble(0, 6));
+            double flow = Math.exp(rnd.nextDouble(-6, 9));
+            double dt = Math.exp(rnd.nextDouble(3, 9));
+            double depth = Math.pow(n * flow / width / Math.sqrt(slope), 0.6);
+            double celerity = 5.0 / 3 * Math.pow(depth, 2.0 / 3) * Math.sqrt(slope) / n;
+            Muskingum m = Muskingum.cunge(new Reach(0, Reach.OUTLET, 1, 80, 1, length, slope, n, width, 0, 0, false), flow, dt);
+            double delay = m.sections() * (m.c2() + m.c3()) / (1 - m.c3()) * dt;
+            assertEquals(1, delay / (length / celerity), 1e-9, m + " with steps of " + dt);
+        }
+    }
+
+    /** Longer steps blur the peak a little. They must not flatten the flood or hold it up. */
+    @Test
+    void hourlyStepsKeepTheFlood() {
+        double[] peak = new double[2];
+        double[] hour = new double[2];
+        double[] steps = {300, 3600};
+        for (int k = 0; k < 2; k++) {
+            SequentialRun run = new SequentialRun(new Hydrology(SyntheticBasin.generate(7, 500, 10), STORM, steps[k]), (int) (72 * 3600 / steps[k]));
+            peak[k] = run.state(0).peakFlow();
+            hour[k] = (run.state(0).peakStep() + 1) * steps[k] / 3600;
+        }
+        assertEquals(1, peak[1] / peak[0], 0.2);
+        assertEquals(hour[0], hour[1], 1.5);
     }
 
     /** A lone pulse travelling down a channel must arrive later and lower, never higher. */

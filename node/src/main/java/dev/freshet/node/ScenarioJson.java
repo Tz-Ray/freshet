@@ -20,7 +20,7 @@ final class ScenarioJson {
         JsonNode s = n.path("storm");
         known(s, STORM_FIELDS);
         Storm storm = new Storm(number(s, "depthMm", 110), number(s, "centreX", 0), number(s, "centreY", 0),
-                number(s, "radiusKm", 40), number(s, "speedKmh", 20), StrictMath.toRadians(number(s, "headingDeg", 45)));
+                number(s, "radiusKm", 40), number(s, "speedKmh", 20), number(s, "headingDeg", 45));
         return new Scenario(integer(n, "seed", 7), (int) integer(n, "reaches", 2000), (int) integer(n, "gaugeEvery", 1),
                 (int) integer(n, "steps", 480), number(n, "dtSeconds", 900), storm, (int) integer(n, "partitions", 12),
                 (int) integer(n, "checkpointEvery", 24));
@@ -65,7 +65,7 @@ final class ScenarioJson {
         n.put("dtSeconds", s.dtSeconds()).put("partitions", s.partitions()).put("checkpointEvery", s.checkpointEvery());
         Storm t = s.storm();
         n.putObject("storm").put("depthMm", t.depthMm()).put("centreX", t.centreX()).put("centreY", t.centreY())
-                .put("radiusKm", t.radiusKm()).put("speedKmh", t.speedKmh()).put("headingDeg", Math.toDegrees(t.headingRad()));
+                .put("radiusKm", t.radiusKm()).put("speedKmh", t.speedKmh()).put("headingDeg", t.headingDeg());
         return n;
     }
 

@@ -10,7 +10,9 @@ import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 
 /**
@@ -20,10 +22,26 @@ import java.util.random.RandomGenerator;
  * when an event is due, so minutes of cluster time pass in milliseconds.
  */
 public final class SimWorld {
-    /** How the network misbehaves. Delays are in milliseconds, the others are probabilities per message. */
-    public record Network(int minDelay, int maxDelay, double drop, double duplicate) {
-        public static final Network CALM = new Network(1, 5, 0, 0);
-        public static final Network ROUGH = new Network(1, 60, 0.08, 0.05);
+    /**
+     * How the network misbehaves. Delays are in milliseconds, the others are probabilities per message.
+     *
+     * @param straggle how likely a message is to take up to eight seconds, long after everyone has moved on
+     */
+    public record Network(int minDelay, int maxDelay, double drop, double duplicate, double straggle) {
+        public static final Network CALM = new Network(1, 5, 0, 0, 0);
+        public static final Network ROUGH = new Network(1, 60, 0.08, 0.05, 0.01);
+    }
+
+    private static final int STRAGGLER_MILLIS = 8000;
+
+    /** Ends a node in the middle of a disk call. */
+    private static final class PowerLoss extends Error {
+        final transient Node node;
+
+        PowerLoss(Node node) {
+            super(null, null, false, false);
+            this.node = node;
+        }
     }
 
     private record Event(long time, long order, Node node, int incarnation, Runnable action) implements Comparable<Event> {
@@ -41,6 +59,7 @@ public final class SimWorld {
         Program program;
         int incarnation;
         long pausedUntil;
+        long offloadedUntil;
 
         Node(String id, Function<Env, Program> factory) {
             this.id = id;
@@ -73,6 +92,14 @@ public final class SimWorld {
             }
         }
 
+        /** Does the work only when it is due. If it reads something the node changes meanwhile, results will show it. */
+        @Override
+        public <T> void offload(Supplier<T> work, Consumer<T> done) {
+            int longest = world.random.nextInt(20) == 0 ? world.offloadMillis : Math.min(world.offloadMillis, 5);
+            node.offloadedUntil = Math.max(node.offloadedUntil, world.time) + world.random.nextInt(longest + 1);
+            schedule(node.offloadedUntil - world.time, () -> done.accept(work.get()));
+        }
+
         @Override
         public RandomGenerator random() {
             return node.nodeRandom;
@@ -84,7 +111,10 @@ public final class SimWorld {
     private final Map<String, Node> nodes = new TreeMap<>();
     private final Map<String, SimJournal> journals = new HashMap<>();
     private Set<String> island = Set.of();
+    private boolean oneWay;
     private Network network = Network.CALM;
+    private double diskCrash;
+    private int offloadMillis = 5;
     private long time;
     private long order;
     private long trace;
@@ -121,12 +151,34 @@ public final class SimWorld {
     }
 
     /** The named disk, created by {@code make} on first use. It outlives crashes of the node that owns it. */
-    public SimJournal journal(String name, java.util.function.Supplier<SimJournal> make) {
-        return journals.computeIfAbsent(name, k -> make.get());
+    public SimJournal journal(String name, Supplier<SimJournal> make) {
+        SimJournal disk = journals.computeIfAbsent(name, k -> make.get());
+        disk.hazard = () -> {
+            if (diskCrash > 0 && random.nextDouble() < diskCrash) {
+                throw new PowerLoss(nodes.get(owner(name)));
+            }
+        };
+        return disk;
+    }
+
+    private static String owner(String journal) {
+        int slash = journal.indexOf('/');
+        return slash < 0 ? journal : journal.substring(0, slash);
+    }
+
+    /** How likely a node is to die at the start or the end of each disk call, with only part of the work done. */
+    public void diskCrashes(double chance) {
+        diskCrash = chance;
+    }
+
+    /** The longest that offloaded work can take. Most of it takes a few milliseconds. */
+    public void offloadMillis(int max) {
+        offloadMillis = max;
     }
 
     private void start(Node node) {
         node.pausedUntil = 0;
+        node.offloadedUntil = 0;
         node.program = node.factory.apply(new Life(this, node, node.incarnation));
     }
 
@@ -144,7 +196,7 @@ public final class SimWorld {
         node.incarnation++;
         crashes++;
         new TreeMap<>(journals).forEach((name, disk) -> {
-            if (name.equals(id) || name.startsWith(id + "/")) {
+            if (owner(name).equals(id)) {
                 disk.crash(random);
             }
         });
@@ -162,13 +214,29 @@ public final class SimWorld {
         nodes.get(id).pausedUntil = time + millis;
     }
 
+    /** Charges a node for computing: it does nothing else until the time is over. */
+    public void busy(String id, long millis) {
+        Node node = nodes.get(id);
+        node.pausedUntil = Math.max(node.pausedUntil, time) + millis;
+    }
+
     public void network(Network n) {
         network = n;
     }
 
     /** Cuts these nodes off from all others. An empty set heals the network. */
     public void isolate(Set<String> ids) {
+        isolate(ids, false);
+    }
+
+    /** @param oneWay whether they still hear the others, who no longer hear them */
+    public void isolate(Set<String> ids, boolean oneWay) {
         island = Set.copyOf(ids);
+        this.oneWay = oneWay;
+    }
+
+    private boolean cut(String from, String to) {
+        return island.contains(from) != island.contains(to) && (!oneWay || island.contains(from));
     }
 
     /** Runs something at a later moment, outside any node. */
@@ -187,10 +255,11 @@ public final class SimWorld {
         }
         int copies = random.nextDouble() < network.duplicate ? 2 : 1;
         for (int i = 0; i < copies; i++) {
-            long arrival = time + (from.equals(to) ? 0 : random.nextInt(network.minDelay, network.maxDelay + 1));
+            int longest = random.nextDouble() < network.straggle ? STRAGGLER_MILLIS : network.maxDelay;
+            long arrival = time + (from.equals(to) ? 0 : random.nextInt(network.minDelay, longest + 1));
             // Not tied to an incarnation: a packet does not know that the receiver restarted.
             events.add(new Event(arrival, order++, target, -1, () -> {
-                if (target.program != null && island.contains(from) == island.contains(to)) {
+                if (target.program != null && !cut(from, to)) {
                     target.program.onMessage(from, payload);
                 }
             }));
@@ -212,7 +281,13 @@ public final class SimWorld {
                 }
             }
             trace = trace * 31 + e.time * 17 + e.order;
-            e.action.run();
+            try {
+                e.action.run();
+            } catch (PowerLoss loss) {
+                String id = loss.node.id;
+                crash(id);
+                at(random.nextInt(10, 2000), () -> restart(id));
+            }
         }
         time = until;
     }

@@ -13,7 +13,7 @@ public final class UnitHydrograph {
     public static double[] fractions(double lagHours, double stepHours) {
         double peak = stepHours / 2 + lagHours;
         double base = 2.67 * peak;
-        int n = (int) StrictMath.ceil(base / stepHours);
+        int n = steps(lagHours, stepHours);
         double[] w = new double[n];
         double before = 0;
         double sum = 0;
@@ -27,6 +27,11 @@ public final class UnitHydrograph {
             w[i] /= sum;
         }
         return w;
+    }
+
+    /** How many steps the runoff of one step spreads over. */
+    static int steps(double lagHours, double stepHours) {
+        return (int) StrictMath.ceil(2.67 * (stepHours / 2 + lagHours) / stepHours);
     }
 
     private static double areaUpTo(double t, double peak, double base) {

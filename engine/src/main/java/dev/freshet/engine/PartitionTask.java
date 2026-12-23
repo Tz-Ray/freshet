@@ -75,6 +75,10 @@ final class PartitionTask {
     private final List<Integer> gaugePositions = new ArrayList<>();
     private final List<Series> gauges = new ArrayList<>();
     private int step;
+    /** The block being computed: this many steps, done so far for the first {@code nextMember} reaches. */
+    private int blockSteps;
+    private int nextMember;
+    private long fingerprint;
 
     PartitionTask(String run, int partition, Scenario scenario, Hydrology hydrology, Partitioning parts) {
         this.run = run;
@@ -155,22 +159,36 @@ final class PartitionTask {
         return count;
     }
 
-    /** Takes up to {@code max} steps, stopping early at a checkpoint or for want of input. Returns how many it took. */
-    int advance(int max) {
-        int taken = 0;
-        do {
-            int count = Math.min(BLOCK, Math.min(max - taken, ready()));
-            if (count <= 0) {
-                break;
+    /**
+     * Computes about {@code budget} reach-steps, stopping early at a checkpoint or for want of input. It may stop in the
+     * middle of a block, so a partition of any size can be computed in turns of any length. Returns how many it computed.
+     */
+    int advance(int budget) {
+        int used = 0;
+        while (used < budget) {
+            if (nextMember == 0) {
+                if (used > 0 && atCheckpoint()) {
+                    break;
+                }
+                blockSteps = Math.min(BLOCK, ready());
+                if (blockSteps <= 0) {
+                    break;
+                }
             }
-            block(count);
-            taken += count;
-        } while (!atCheckpoint());
-        return taken;
+            int until = Math.min(members.length, nextMember + Math.max(1, (budget - used) / blockSteps));
+            compute(nextMember, until, blockSteps);
+            used += (until - nextMember) * blockSteps;
+            nextMember = until;
+            if (until == members.length) {
+                nextMember = 0;
+                endBlock(blockSteps);
+            }
+        }
+        return used;
     }
 
-    private void block(int count) {
-        for (int m = 0; m < members.length; m++) {
+    private void compute(int from, int until, int count) {
+        for (int m = from; m < until; m++) {
             int row = m * BLOCK;
             Arrays.fill(flows, row, row + count, 0);
             for (int source : sources[m]) {
@@ -180,6 +198,9 @@ final class PartitionTask {
             }
             hydrology.advance(members[m], states[m], step, flows, row, count);
         }
+    }
+
+    private void endBlock(int count) {
         for (int g = 0; g < gauges.size(); g++) {
             gauges.get(g).add(flows, gaugePositions.get(g) * BLOCK, count);
         }
@@ -245,26 +266,37 @@ final class PartitionTask {
 
     // --- Checkpoints.
 
-    /** Captures the current step and starts collecting results for the next checkpoint. */
-    Checkpoint checkpoint() {
-        WireWriter w = new WireWriter();
-        for (ReachState s : states) {
-            s.write(w);
-        }
+    /**
+     * Captures the current step and starts collecting results for the next checkpoint. What is left to do can take long and
+     * may run on another thread, as long as nothing is computed until it has finished.
+     */
+    java.util.function.Supplier<Checkpoint> checkpoint() {
         List<Checkpoint.Gauge> rows = new ArrayList<>();
         for (int g = 0; g < gauges.size(); g++) {
             Series s = gauges.get(g);
             rows.add(new Checkpoint.Gauge(members[gaugePositions.get(g)], s.from, s.copy(s.from, s.to)));
             s.reset(step);
         }
+        int at = step;
+        int carryFrom = outbox.from;
+        double[] carry = outbox.copy(outbox.from, outbox.to);
+        return () -> encode(at, carryFrom, carry, rows);
+    }
+
+    private Checkpoint encode(int at, int carryFrom, double[] carry, List<Checkpoint.Gauge> rows) {
+        WireWriter w = new WireWriter();
+        for (ReachState s : states) {
+            s.write(w);
+        }
         List<Checkpoint.Summary> summaries = new ArrayList<>();
-        if (finished()) {
+        if (at == scenario.steps()) {
+            fingerprint = sumOfShares();
             for (int m = 0; m < members.length; m++) {
                 ReachState s = states[m];
                 summaries.add(new Checkpoint.Summary(members[m], s.peakFlow(), s.peakStep(), s.flowSum(), s.fingerprint()));
             }
         }
-        return new Checkpoint(run, partition, step, w.toBytes(), outbox.from, outbox.copy(outbox.from, outbox.to), rows, summaries);
+        return new Checkpoint(run, partition, at, w.toBytes(), carryFrom, carry, rows, summaries);
     }
 
     void restore(Checkpoint c) {
@@ -274,6 +306,10 @@ final class PartitionTask {
         }
         r.end();
         step = c.step();
+        nextMember = 0;
+        if (finished()) {
+            fingerprint = sumOfShares();
+        }
         for (Series s : inbox) {
             s.reset(step);
         }
@@ -286,7 +322,12 @@ final class PartitionTask {
         }
     }
 
+    /** This partition's part of the run's fingerprint. Known once the last checkpoint has been taken or restored. */
     long fingerprint() {
+        return fingerprint;
+    }
+
+    private long sumOfShares() {
         long sum = 0;
         for (int m = 0; m < members.length; m++) {
             sum += states[m].share(members[m]);

@@ -4,4 +4,7 @@ package dev.freshet.runtime;
 @FunctionalInterface
 public interface Program {
     void onMessage(String from, byte[] payload);
+
+    /** Lets go of files and the like. Called once after the last message, unless the node crashes. */
+    default void close() {}
 }

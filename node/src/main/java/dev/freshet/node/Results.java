@@ -8,6 +8,13 @@ interface Results {
     /** @param flowSum sum of the outflow over all steps, m3/s */
     record Peak(int reach, double peakFlow, int peakStep, double flowSum) {}
 
+    /** The results cannot be read at the moment. */
+    final class Unavailable extends RuntimeException {
+        Unavailable(Throwable cause) {
+            super("the results cannot be read at the moment", cause);
+        }
+    }
+
     /** How many steps of each partition are saved. Partitions with none may be missing. */
     Map<Integer, Integer> savedSteps(String run);
 

@@ -19,6 +19,7 @@ public final class Chaos {
         this.victims = List.copyOf(victims);
         this.endsAt = world.time() + durationMillis;
         world.network(SimWorld.Network.ROUGH);
+        world.diskCrashes(world.random().nextInt(3) == 0 ? 0 : world.random().nextDouble(0.03));
         world.at(durationMillis, this::heal);
         next();
     }
@@ -56,7 +57,7 @@ public final class Chaos {
                     }
                 }
                 partitions++;
-                world.isolate(cut);
+                world.isolate(cut, rnd.nextInt(3) == 0);
             }
             case 4 -> world.isolate(Set.of());
             default -> {
@@ -69,6 +70,7 @@ public final class Chaos {
     private void heal() {
         world.isolate(Set.of());
         world.network(SimWorld.Network.CALM);
+        world.diskCrashes(0);
         for (String v : victims) {
             world.pause(v, 0);
             world.restart(v);

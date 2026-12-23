@@ -13,12 +13,14 @@ final class WorkerHttp {
     private WorkerHttp() {}
 
     static HttpServer start(int port, Metrics metrics, NodeHost<Worker> host) throws IOException {
-        HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
-        server.createContext("/metrics", x -> reply(x, 200, metrics.scrape()));
-        server.createContext("/healthz", x -> reply(x, planned(host) == null ? 503 : 200, ""));
-        server.createContext("/readyz", x -> reply(x, Boolean.TRUE.equals(planned(host)) ? 200 : 503, ""));
-        server.start();
-        return server;
+        return Http.serve(new InetSocketAddress(port), x -> {
+            switch (x.getRequestURI().getPath()) {
+                case "/metrics" -> reply(x, 200, metrics.scrape());
+                case "/healthz" -> reply(x, planned(host) == null ? 503 : 200, "");
+                case "/readyz" -> reply(x, Boolean.TRUE.equals(planned(host)) ? 200 : 503, "");
+                default -> reply(x, 404, "");
+            }
+        });
     }
 
     /** Whether the worker has a plan, or null if its thread does not answer. */

@@ -63,6 +63,7 @@ class Cluster:
         self.directory = directory
         self.db = db
         self.processes = {}
+        self.killed = set()
         self.ports = {}
         names = [f"coordinator-{i}" for i in range(coordinators)]
         for name in names + [f"worker-{i}" for i in range(workers)]:
@@ -82,6 +83,18 @@ class Cluster:
     def kill(self, name):
         self.processes[name].send_signal(signal.SIGKILL)
         self.processes[name].wait()
+        self.killed.add(name)
+
+    def restart_killed(self):
+        """Starts again what kill() ended. Anything else that is down ended by itself, which is a failure."""
+        for name, process in self.processes.items():
+            if process.poll() is not None and name not in self.killed:
+                sys.exit(f"{name} ENDED BY ITSELF with code {process.returncode}; see {self.directory / (name + '.log')}")
+        for name in self.killed:
+            self.start(name)
+        restarted = sorted(self.killed)
+        self.killed.clear()
+        return restarted
 
     def alive(self, kind):
         return [n for n, p in self.processes.items() if n.startswith(kind) and p.poll() is None]
@@ -93,7 +106,8 @@ class Cluster:
         problem = None
         while time.monotonic() < deadline:
             for name in self.alive("coordinator"):
-                request = urllib.request.Request(f"http://127.0.0.1:{self.ports[name][1]}{path}", data=data)
+                request = urllib.request.Request(f"http://127.0.0.1:{self.ports[name][1]}{path}", data=data,
+                                                 headers={"Content-Type": "application/json"})
                 try:
                     with urllib.request.urlopen(request, timeout=10) as answer:
                         return json.load(answer)
@@ -159,9 +173,7 @@ def kill(args, directory, db):
             before = run["progress"]
             if run["state"] != "RUNNING":
                 break
-            down = [n for n, p in cluster.processes.items() if p.poll() is not None]
-            for name in down:
-                cluster.start(name)
+            down = cluster.restart_killed()
             if run["progress"] > 0.9:
                 continue
             # One coordinator at most, so that two of three stay up; any number of workers but one.
@@ -173,11 +185,17 @@ def kill(args, directory, db):
                 cluster.kill(name)
                 kills += 1
             print(f"          kill -9 {' '.join(victims) or 'nobody'}", flush=True)
+        cluster.restart_killed()
+        handed_out = sum(part["epoch"] - 1 for part in run["parts"])
+        resumed = sum(cluster.metric(n, "freshet_partitions_resumed_total") for n in cluster.alive("worker"))
         cluster.stop()
         expected = reference(scenario, directory)
         print(f"{kills} processes killed\ncluster   {run['fingerprint']}\nreference {expected}")
         if run["state"] != "COMPLETE" or run["fingerprint"] != expected:
             sys.exit("WRONG ANSWER")
+        print(f"{handed_out} times a partition changed hands; surviving workers resumed {resumed:.0f} from checkpoints")
+        if handed_out == 0 or resumed == 0:
+            sys.exit("nothing was ever recovered, so this proves nothing")
         if kills < args.at_least:
             sys.exit(f"only {kills} kills, too few to mean anything; make the run longer")
         print("identical")
