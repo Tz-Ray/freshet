@@ -38,6 +38,11 @@ public record Scenario(
         return new Hydrology(SyntheticBasin.generate(seed, reaches, gaugeEvery), storm, dtSeconds);
     }
 
+    /** How many partitions this scenario really gets. Builds the basin, so it takes a while for a large one. */
+    public int countPartitions() {
+        return new Partitioning(SyntheticBasin.generate(seed, reaches, gaugeEvery), partitions).count();
+    }
+
     void write(WireWriter w) {
         w.i64(seed).i32(reaches).i32(gaugeEvery).i32(steps).f64(dtSeconds).i32(partitions).i32(checkpointEvery);
         w.f64(storm.depthMm()).f64(storm.centreX()).f64(storm.centreY());

@@ -91,7 +91,7 @@ final class EngineTrial {
             boolean[] accepted = {false};
             coordinators.forEach((id, c) -> {
                 if (world.isUp(id) && c.isLeader()) {
-                    c.submit(run, s, r -> accepted[0] |= r == Coordinator.Submitted.ACCEPTED);
+                    c.submit(run, s, s.countPartitions(), r -> accepted[0] |= r == Coordinator.Submitted.ACCEPTED);
                 }
             });
             world.at(700, () -> {

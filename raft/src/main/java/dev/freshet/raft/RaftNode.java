@@ -481,11 +481,20 @@ public final class RaftNode implements Program {
 
     // --- The state machine.
 
+    private byte[] run(Entry e) {
+        try {
+            return machine.apply(applied, e.command());
+        } catch (RuntimeException failure) {
+            // Skipping a committed command would make this node silently different from the others.
+            throw new IllegalStateException("cannot apply committed entry " + applied, failure);
+        }
+    }
+
     private void applyCommitted() {
         while (applied < commit) {
             applied++;
             Entry e = log.entry(applied);
-            byte[] result = e.isMarker() ? null : machine.apply(applied, e.command());
+            byte[] result = e.isMarker() ? null : run(e);
             Pending p = pending.remove(applied);
             if (p != null) {
                 Outcome outcome = p.term == e.term() ? Outcome.APPLIED : Outcome.UNKNOWN;

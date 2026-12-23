@@ -1,5 +1,7 @@
 package dev.freshet.runtime;
 
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 
 /**
@@ -21,6 +23,15 @@ public interface Env {
     void schedule(long delayMillis, Runnable task);
 
     RandomGenerator random();
+
+    /**
+     * Runs work too long for the node's thread somewhere else, then hands the result back on the node's thread. The work
+     * must not touch the node's state.
+     */
+    default <T> void offload(Supplier<T> work, Consumer<T> done) {
+        T result = work.get();
+        schedule(0, () -> done.accept(result));
+    }
 
     /** Tells the transport where a node lives. Transports that already know may ignore it. */
     default void learnAddress(String node, String address) {}

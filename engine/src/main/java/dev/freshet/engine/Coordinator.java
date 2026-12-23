@@ -42,6 +42,7 @@ public final class Coordinator implements Program {
 
     private record PartKey(String run, int partition) {}
 
+    private final String id;
     private final Env env;
     private final Config config;
     private final ControlState state = new ControlState();
@@ -52,6 +53,7 @@ public final class Coordinator implements Program {
     private long rebalancedAt;
 
     public Coordinator(String id, List<String> members, Env env, Journal journal, Config config, RaftNode.Listener listener) {
+        this.id = id;
         this.env = env;
         this.config = config;
         raft = new RaftNode(id, members, new RaftChannel(env), journal, state, config.raft(), (term, leading) -> {
@@ -91,6 +93,10 @@ public final class Coordinator implements Program {
 
     // --- For clients. Answers arrive on this node's thread.
 
+    public String id() {
+        return id;
+    }
+
     public boolean isLeader() {
         return raft.isLeader();
     }
@@ -104,13 +110,16 @@ public final class Coordinator implements Program {
         return raft.term();
     }
 
-    /** Starts a run. Submitting the same run again is harmless, so a client that got no answer can simply repeat itself. */
-    public void submit(String run, Scenario scenario, Consumer<Submitted> reply) {
+    /**
+     * Starts a run. Submitting the same run again is harmless, so a client that got no answer can simply repeat itself.
+     *
+     * @param partitions from {@link Scenario#countPartitions()}, worked out by the caller because it can take a while
+     */
+    public void submit(String run, Scenario scenario, int partitions, Consumer<Submitted> reply) {
         if (!raft.isLeader()) {
             reply.accept(Submitted.NOT_LEADER);
             return;
         }
-        int partitions = new Partitioning(scenario.build().network(), scenario.partitions()).count();
         raft.propose(ControlState.submit(run, scenario, partitions), (outcome, result) -> reply.accept(switch (outcome) {
             case APPLIED -> result[0] == ControlState.CONFLICT ? Submitted.CONFLICT : Submitted.ACCEPTED;
             case REFUSED -> Submitted.NOT_LEADER;
@@ -142,6 +151,17 @@ public final class Coordinator implements Program {
             }
         });
         return live;
+    }
+
+    /** Runs in a given state, as far as this node has applied the log. */
+    public int countRuns(RunView.State wanted) {
+        int n = 0;
+        for (ControlState.Run run : state.runs.values()) {
+            if (run.state() == wanted) {
+                n++;
+            }
+        }
+        return n;
     }
 
     /** Steps saved per partition, as last reported by its owner. Approximate, and only the leader knows. */

@@ -12,8 +12,10 @@ import dev.freshet.runtime.Env;
 import dev.freshet.runtime.Program;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -69,6 +71,7 @@ public final class Worker implements Program {
         int captured;
         int saved;
         int sent;
+        Long fingerprint;
         final long[] askedAt;
 
         Task(Key key, long epoch, Prepared prepared) {
@@ -83,6 +86,13 @@ public final class Worker implements Program {
         boolean finished() {
             return saved == prepared.scenario.steps();
         }
+
+        long fingerprint() {
+            if (fingerprint == null) {
+                fingerprint = compute.fingerprint();
+            }
+            return fingerprint;
+        }
     }
 
     private final String id;
@@ -95,6 +105,7 @@ public final class Worker implements Program {
 
     private final Map<Key, Task> tasks = new TreeMap<>();
     private final Map<String, Prepared> prepared = new HashMap<>();
+    private final Set<String> preparing = new HashSet<>();
     private Map<String, RunPlan> plans = Map.of();
     private long planTerm = -1;
     private long planVersion = -1;
@@ -117,7 +128,7 @@ public final class Worker implements Program {
         env.schedule(config.heartbeatMillis(), this::heartbeat);
         List<Holding> holdings = new ArrayList<>();
         for (Task t : tasks.values()) {
-            long fingerprint = t.finished() ? t.compute.fingerprint() : 0;
+            long fingerprint = t.finished() ? t.fingerprint() : 0;
             holdings.add(new Holding(t.key.run, t.key.partition, t.epoch, t.saved, t.finished(), t.diverged, fingerprint));
         }
         byte[] beat = new Heartbeat(address, holdings).encode();
@@ -136,6 +147,15 @@ public final class Worker implements Program {
         }
     }
 
+    /** Whether a coordinator has told this worker what to do since it started. */
+    public boolean hasPlan() {
+        return planTerm >= 0;
+    }
+
+    public int partitionsHeld() {
+        return tasks.size();
+    }
+
     // --- Taking and giving up partitions.
 
     private void onPlan(Plan m) {
@@ -149,22 +169,38 @@ public final class Worker implements Program {
         m.runs().forEach(p -> plans.put(p.run(), p));
         prepared.keySet().retainAll(plans.keySet());
         tasks.keySet().removeIf(k -> !ownerOf(k.run, k.partition).equals(id));
-        for (RunPlan plan : m.runs()) {
-            for (int p = 0; p < plan.slots().size(); p++) {
-                Slot slot = plan.slots().get(p);
-                if (!slot.worker().equals(id)) {
-                    continue;
-                }
-                Key key = new Key(plan.run(), p);
-                Task t = tasks.get(key);
-                if (t == null) {
-                    Prepared shared = prepared.computeIfAbsent(plan.run(), r -> prepare(plan.scenario()));
-                    t = new Task(key, slot.epoch(), shared);
-                    tasks.put(key, t);
-                    load(t);
-                }
-                t.epoch = slot.epoch();
+        m.runs().forEach(this::takeUp);
+    }
+
+    /** Starts whatever this worker owns of a run and has not started yet. */
+    private void takeUp(RunPlan plan) {
+        String run = plan.run();
+        for (int p = 0; p < plan.slots().size(); p++) {
+            Slot slot = plan.slots().get(p);
+            if (!slot.worker().equals(id)) {
+                continue;
             }
+            Prepared shared = prepared.get(run);
+            if (shared == null) {
+                if (preparing.add(run)) {
+                    env.offload(() -> prepare(plan.scenario()), result -> {
+                        preparing.remove(run);
+                        if (plans.containsKey(run)) {
+                            prepared.put(run, result);
+                            takeUp(plans.get(run));
+                        }
+                    });
+                }
+                return;
+            }
+            Key key = new Key(run, p);
+            Task t = tasks.get(key);
+            if (t == null) {
+                t = new Task(key, slot.epoch(), shared);
+                tasks.put(key, t);
+                load(t);
+            }
+            t.epoch = slot.epoch();
         }
     }
 

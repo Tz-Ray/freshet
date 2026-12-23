@@ -45,8 +45,12 @@ final class ControlState implements StateMachine {
             return true;
         }
 
+        RunView.State state() {
+            return diverged ? RunView.State.DIVERGED : complete() ? RunView.State.COMPLETE : RunView.State.RUNNING;
+        }
+
         boolean active() {
-            return !diverged && !complete();
+            return state() == RunView.State.RUNNING;
         }
     }
 
@@ -166,8 +170,6 @@ final class ControlState implements StateMachine {
         for (int p = 0; p < run.owner.length; p++) {
             parts.add(new RunView.Part(run.owner[p], run.epoch[p], run.done[p]));
         }
-        RunView.State state = run.diverged ? RunView.State.DIVERGED
-                : run.complete() ? RunView.State.COMPLETE : RunView.State.RUNNING;
-        return new RunView(id, run.scenario, state, parts, run.fingerprint);
+        return new RunView(id, run.scenario, run.state(), parts, run.fingerprint);
     }
 }
