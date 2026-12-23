@@ -1,0 +1,64 @@
+# Architecture
+
+Freshet simulates how a storm moves through a river network, on a cluster of machines, and gives the same answer to the
+last bit no matter which machines die on the way.
+
+## The problem
+
+A river network is a tree. Water in one reach depends on every reach above it and on nothing below it. Cut the tree into
+connected pieces and each piece can run on a different machine, as long as it receives, step by step, the flow crossing
+each cut from above. Upstream pieces run ahead; downstream pieces follow. The network's own shape is the pipeline.
+
+That makes distribution easy and failure hard. A machine that dies takes its state with it, and its neighbours are at
+different steps. The usual shortcuts (restart everything, or accept a slightly different answer) are not acceptable for a
+forecast people act on.
+
+## The one idea everything rests on
+
+**Every computation is bit-for-bit reproducible.** Coefficients use `StrictMath`, sums run in a fixed order, and no result
+depends on which machine, partition or attempt produced it. This turns the hard problems into easy ones:
+
+- *Two workers think they own the same partition.* Harmless: they produce identical bytes.
+- *A message is delivered twice.* Harmless, and checkable: the duplicate must match.
+- *Did recovery work?* Compare the fingerprint with a plain single-threaded run. Equal or broken, nothing in between.
+
+## Parts
+
+| Module | What it is | Depends on |
+|---|---|---|
+| `runtime` | `Env` (clock, network, timers, randomness), `Journal` (durable log), the wire format | nothing |
+| `hydro` | Rain to runoff to river flow, for one reach at a time; the single-threaded reference run | `runtime` |
+| `raft` | Consensus: a log that a majority of coordinators agree on | `runtime` |
+| `engine` | Partitioning, coordinators, workers, checkpoints, the boundary-flow protocol | `hydro`, `raft` |
+| `node` | The real process: TCP, files, PostgreSQL, HTTP API, metrics | `engine` |
+| `simkit` | A simulated world: virtual time, faulty network, faulty disks. Tests only | `runtime` |
+
+`raft` and `engine` never touch a clock, socket, thread or file. They see only `Env` and `Journal`, so the exact code that
+runs in production also runs inside the simulator.
+
+## Control plane
+
+Three or five coordinators replicate one small state machine through Raft: which runs exist, which worker owns each
+partition, and which partitions are finished. Everything that changes quickly (heartbeats, progress) stays in the
+leader's memory, because a new leader can relearn it within a second.
+
+Each assignment carries an **epoch** that rises by one whenever a partition changes hands. Workers ignore older epochs.
+
+## Data plane
+
+Workers talk to each other directly. For each cut in the river:
+
+1. The upstream worker keeps every outflow value it has produced until the downstream side has *durably* used it.
+2. The downstream worker asks for the next step it lacks. Requests repeat until answered, so losing any message costs time
+   and nothing else.
+3. Each request also says how far the downstream partition is checkpointed, which lets the upstream side forget.
+4. An upstream worker that gets too far ahead stops and waits, which bounds memory.
+
+## Checkpoints
+
+Every few steps a worker saves, in one database transaction, its reaches' state, the values downstream has not yet
+durably used, and the hydrograph rows produced since the last checkpoint. Including the unused values is what allows any
+two neighbours to die at the same time.
+
+A replacement worker loads the last checkpoint and recomputes from there. If two workers save the same checkpoint, the
+second must be identical to the first; a difference stops the run as *diverged* rather than hiding it.

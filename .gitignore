@@ -1,0 +1,15 @@
+target/
+*.class
+.idea/
+.vscode/
+*.iml
+.env
+.env.*
+!.env.example
+data/
+*.log
+__pycache__/
+.venv/
+*.xlsx
+.claude/
+CLAUDE.local.md

@@ -1,0 +1,109 @@
+package dev.freshet.hydro;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.freshet.runtime.WireReader;
+import dev.freshet.runtime.WireWriter;
+import java.util.List;
+import java.util.SplittableRandom;
+import org.junit.jupiter.api.Test;
+
+class BasinTest {
+    private static final Storm STORM = new Storm(120, 0, 0, 40, 30, 0.8);
+
+    private static Reach reach(int id, int down) {
+        return new Reach(id, down, 1, 80, 1, 1000, 0.01, 0.03, 10, 0, 0, true);
+    }
+
+    /** Everything that ran off must leave through the outlet once the basin has drained. */
+    @Test
+    void waterIsConserved() {
+        for (long seed = 1; seed <= 10; seed++) {
+            RiverNetwork net = SyntheticBasin.generate(seed, 200, 10);
+            double dt = 900;
+            Hydrology h = new Hydrology(net, STORM, dt);
+            SequentialRun run = new SequentialRun(h, 4000);
+            double ranOff = 0;
+            for (int i = 0; i < net.size(); i++) {
+                Reach r = net.reach(i);
+                double rain = STORM.cumulativeMm(r.x(), r.y(), 1e6);
+                ranOff += Runoff.cumulativeExcessMm(rain, Runoff.retentionMm(r.curveNumber())) * r.areaKm2() * 1000;
+            }
+            assertTrue(ranOff > 0);
+            assertEquals(1, run.state(0).flowSum() * dt / ranOff, 1e-9, "seed " + seed);
+        }
+    }
+
+    @Test
+    void routingCoefficientsAreConvex() {
+        SplittableRandom rnd = new SplittableRandom(7);
+        for (int i = 0; i < 100_000; i++) {
+            Reach r = new Reach(0, Reach.OUTLET, 1, 80, 1, Math.exp(rnd.nextDouble(2, 11)), Math.exp(rnd.nextDouble(-10, -2)),
+                    rnd.nextDouble(0.02, 0.15), Math.exp(rnd.nextDouble(0, 6)), 0, 0, false);
+            Muskingum m = Muskingum.cunge(r, Math.exp(rnd.nextDouble(-6, 9)), Math.exp(rnd.nextDouble(3, 9)));
+            assertTrue(m.c1() >= 0 && m.c2() >= 0 && m.c3() >= 0, m + " for " + r);
+            assertEquals(1, m.c1() + m.c2() + m.c3(), 1e-12);
+        }
+    }
+
+    /** A lone pulse travelling down a channel must arrive later and lower, never higher. */
+    @Test
+    void floodWavesFlattenDownstream() {
+        java.util.ArrayList<Reach> chain = new java.util.ArrayList<>();
+        int n = 30;
+        for (int i = 0; i < n; i++) { // only the headwater, reach n-1, has land that sheds rain
+            chain.add(new Reach(i, i - 1, i == n - 1 ? 20 : 0, 90, 1, 4000, 0.0008, 0.04, 20, 0, 0, true));
+        }
+        SequentialRun run = new SequentialRun(new Hydrology(new RiverNetwork(chain), new Storm(100, 0, 0, 40, 0, 0), 900), 800);
+        for (int i = n - 2; i >= 0; i--) {
+            assertTrue(run.state(i).peakFlow() < run.state(i + 1).peakFlow(), "reach " + i);
+            assertTrue(run.state(i).peakStep() >= run.state(i + 1).peakStep(), "reach " + i);
+        }
+    }
+
+    @Test
+    void sameSeedSameBitsAndOtherSeedOtherBits() {
+        long[] prints = new long[3];
+        for (int k = 0; k < 3; k++) {
+            RiverNetwork net = SyntheticBasin.generate(k == 2 ? 6 : 5, 100, 10);
+            prints[k] = new SequentialRun(new Hydrology(net, STORM, 600), 300).state(0).fingerprint();
+        }
+        assertEquals(prints[0], prints[1]);
+        assertNotEquals(prints[0], prints[2]);
+    }
+
+    /** A checkpoint taken mid-run must continue exactly where the original would have. */
+    @Test
+    void stateSurvivesSerializationMidRun() {
+        RiverNetwork net = SyntheticBasin.generate(3, 1, 1);
+        Hydrology h = new Hydrology(net, STORM, 600);
+        ReachState a = h.initialState(0);
+        for (int step = 0; step < 77; step++) {
+            h.step(0, a, step, step % 5);
+        }
+        WireWriter w = new WireWriter();
+        a.write(w);
+        ReachState b = h.initialState(0);
+        WireReader r = new WireReader(w.toBytes());
+        b.read(r);
+        r.end();
+        for (int step = 77; step < 200; step++) {
+            assertEquals(h.step(0, a, step, 1), h.step(0, b, step, 1));
+        }
+        assertEquals(a.fingerprint(), b.fingerprint());
+    }
+
+    @Test
+    void networkRejectsCyclesAndDanglingReaches() {
+        assertThrows(IllegalArgumentException.class, () -> new RiverNetwork(List.of(reach(0, 1), reach(1, 0))));
+        assertThrows(IllegalArgumentException.class, () -> new RiverNetwork(List.of(reach(0, 5))));
+        assertThrows(IllegalArgumentException.class, () -> new RiverNetwork(List.of(reach(1, -1))));
+        RiverNetwork ok = new RiverNetwork(List.of(reach(0, 2), reach(1, 2), reach(2, -1)));
+        assertArrayEquals(new int[] {0, 1}, ok.upstream(2));
+        assertEquals(3, ok.drainageKm2(2));
+    }
+}
