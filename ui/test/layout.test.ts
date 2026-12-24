@@ -20,7 +20,7 @@ function crossings({ down }: River, { x, y }: Layout): number {
 
 /** The river the mock and the real server generate for a seed. */
 function basin(size: number, seed: number): River {
-    const b = generateBasin(seed, size, 1);
+    const b = generateBasin(seed, size);
     return buildRiver(Array.from({ length: size }, (_, id) => ({
         id, downstream: b.down[id]!, x: b.x[id]!, y: b.y[id]!, drainageKm2: b.drained[id]!, partition: 0, gauge: true,
     })));

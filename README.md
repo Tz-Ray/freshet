@@ -1,5 +1,7 @@
 # Freshet
 
+**[Kill some machines in your browser](https://tz-ray.github.io/freshet/)**
+
 Freshet computes how a storm moves through a river network, on a cluster of machines that are allowed to fail. Kill any
 of them, at any moment, and the answer comes out the same **to the last bit** as a plain loop on one thread.
 
@@ -24,7 +26,8 @@ with the one-thread answer:
 java -jar node/target/freshet.jar reference
 ```
 
-That demo keeps a whole cluster in one process. [deploy/](deploy/README.md) runs real containers with PostgreSQL,
+That demo keeps a whole cluster in one process. The [page on the web](https://tz-ray.github.io/freshet/) is a smaller one:
+its workers are threads of your browser, and [no Raft runs there](ui/README.md#the-published-page). [deploy/](deploy/README.md) runs real containers with PostgreSQL,
 Prometheus and Grafana, on Docker Compose or Kubernetes, and has Terraform for AWS.
 
 ## How it works

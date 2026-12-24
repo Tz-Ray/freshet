@@ -32,7 +32,7 @@ class SplittableRandom {
     }
 }
 
-export function generateBasin(seed, n, gaugeEvery) {
+export function generateBasin(seed, n) {
     const rnd = new SplittableRandom(seed);
     const down = new Int32Array(n);
     const tributaries = new Int32Array(n);
@@ -70,7 +70,7 @@ export function generateBasin(seed, n, gaugeEvery) {
         lag[i] = 0.4 + 0.5 * Math.sqrt(area[i]);
         roughness[i] = 0.03 + 0.03 * rnd.nextDouble();
     }
-    return { n, down, x, y, length, area, drained, curve, lag, roughness, gauge: (i) => i % gaugeEvery === 0 };
+    return { n, down, x, y, length, area, drained, curve, lag, roughness };
 }
 
 /** Which partition each reach belongs to, and the partition each one drains into. */
@@ -124,7 +124,7 @@ function unitHydrograph(lag, step) {
     return w.map((v) => v / sum);
 }
 
-function routing(basin, i, dt) {
+export function routing(basin, i, dt) {
     const width = 2.5 * basin.drained[i] ** 0.45;
     const slope = Math.max(2e-4, 0.02 * basin.drained[i] ** -0.4);
     const unit = (0.3 * basin.drained[i]) / width;
@@ -141,33 +141,45 @@ function routing(basin, i, dt) {
     return { sections, c1: Math.max(0, (dt - 2 * k * x) / d), c2: (dt + 2 * k * x) / d, c3: Math.max(0, (2 * k * (1 - x) - dt) / d) };
 }
 
+/** What runs off the land beside reach `i` into it, at every step, written over `inflow`. */
+export function runoff(basin, i, storm, dt, inflow) {
+    const steps = inflow.length;
+    const heading = (storm.headingDeg * Math.PI) / 180;
+    const dx = basin.x[i] - storm.centreX;
+    const dy = basin.y[i] - storm.centreY;
+    const along = dx * Math.cos(heading) + dy * Math.sin(heading);
+    const across = -dx * Math.sin(heading) + dy * Math.cos(heading);
+    const rainHere = storm.depthMm * Math.exp(-0.5 * (across / storm.radiusKm) ** 2);
+    const delay = storm.speedKmh === 0 ? 0 : Math.max(0, along / storm.speedKmh);
+    const retention = 25400 / basin.curve[i] - 254;
+    const uh = unitHydrograph(basin.lag[i], dt / 3600);
+    inflow.fill(0);
+    let excess = 0;
+    for (let s = 0; s < steps; s++) {
+        const rain = rainHere * typeII(((s + 1) * dt) / 3600 - delay) - 0.2 * retention;
+        const now = rain <= 0 ? 0 : (rain * rain) / (rain + retention);
+        const flow = ((now - excess) * basin.area[i] * 1000) / dt;
+        excess = now;
+        if (flow > 0) for (let k = 0; k < uh.length && s + k < steps; k++) inflow[s + k] += flow * uh[k];
+    }
+}
+
+/** The reaches that flow into each reach. Everybody adds them up in this order, because the last bit depends on it. */
+export function tributaries(basin) {
+    const above = Array.from({ length: basin.n }, () => []);
+    for (let i = basin.n - 1; i > 0; i--) above[basin.down[i]].push(i);
+    return above;
+}
+
 /** Every reach's flow at every step, as one row of `steps` values per reach. */
 export function simulate(basin, storm, steps, dt) {
     const { n } = basin;
-    const heading = (storm.headingDeg * Math.PI) / 180;
+    const above = tributaries(basin);
     const flows = new Float64Array(n * steps);
     const inflow = new Float64Array(steps);
     for (let i = n - 1; i >= 0; i--) {
-        const dx = basin.x[i] - storm.centreX;
-        const dy = basin.y[i] - storm.centreY;
-        const along = dx * Math.cos(heading) + dy * Math.sin(heading);
-        const across = -dx * Math.sin(heading) + dy * Math.cos(heading);
-        const rainHere = storm.depthMm * Math.exp(-0.5 * (across / storm.radiusKm) ** 2);
-        const delay = storm.speedKmh === 0 ? 0 : Math.max(0, along / storm.speedKmh);
-        const retention = 25400 / basin.curve[i] - 254;
-        const uh = unitHydrograph(basin.lag[i], dt / 3600);
-        inflow.fill(0);
-        let excess = 0;
-        for (let s = 0; s < steps; s++) {
-            const rain = rainHere * typeII(((s + 1) * dt) / 3600 - delay) - 0.2 * retention;
-            const now = rain <= 0 ? 0 : (rain * rain) / (rain + retention);
-            const flow = ((now - excess) * basin.area[i] * 1000) / dt;
-            excess = now;
-            if (flow > 0) for (let k = 0; k < uh.length && s + k < steps; k++) inflow[s + k] += flow * uh[k];
-        }
-        basin.above ??= Array.from({ length: n }, () => []);
-        for (const u of basin.above[i]) for (let s = 0; s < steps; s++) inflow[s] += flows[u * steps + s];
-        if (basin.down[i] >= 0) basin.above[basin.down[i]].push(i);
+        runoff(basin, i, storm, dt, inflow);
+        for (const u of above[i]) for (let s = 0; s < steps; s++) inflow[s] += flows[u * steps + s];
         const { sections, c1, c2, c3 } = routing(basin, i, dt);
         for (let j = 0; j < sections; j++) {
             let in1 = 0;

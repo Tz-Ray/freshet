@@ -25,6 +25,7 @@ Node 24 or later. Run `npm ci` first.
 | `npm run mock` | A pretend cluster at http://localhost:8080, which also serves `dist/` |
 | `npm run dev` | The page with live reload. Passes `/api` on to `FRESHET_API`, by default http://localhost:8080: the mock or a real `freshet dev` |
 | `npm test` | Unit tests |
+| `npm run build:demo` | The [published page](https://tz-ray.github.io/freshet/), with a cluster inside, to `dist-demo/` |
 | `npm run smoke` | Plays a whole story in a headless Chromium against the mock: kills, recovery, equal fingerprints, a cancelled run. Needs a build. `CHROME` names the browser, `SMOKE_URL` tests a real `freshet dev` instead |
 
 ## The mock
@@ -38,6 +39,20 @@ cluster, but the fingerprints are not the ones `freshet reference` prints. Like 
 
 It takes `PORT`, `MOCK_RATE`, `MOCK_WORKERS`, `MOCK_CHAOS=0` (machines cannot be killed) and `MOCK_DEMO=0` (starts without
 a run). A run whose name contains `diverge` diverges half way.
+
+`MOCK_PAGE` names another folder to serve instead of `../dist/`.
+
+## The published page
+
+It needs no server, because it brings a cluster along ([demo/](demo/)). Every worker is a thread of the browser that computes
+its partitions step by step, gets the inflow from the ones upstream, and hands in a checkpoint every few steps. Killing it
+ends the thread. Whoever takes over has only the last checkpoint. Another thread computes the same scenario alone, and the
+page compares the two fingerprints. `test/piece.test.ts` does the same with hundreds of forgetful machines.
+
+What it leaves out is the hard part of the Java program: there is no Raft here. Which coordinator leads is played by
+`mock/cluster.mjs`, which the mock uses as well, flows pass through one thread that also stands in for the database, and
+everything is slowed down so that a run takes about half a minute. The page that is built into the Java program contains
+none of this.
 
 ## Where things are
 

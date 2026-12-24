@@ -62,10 +62,19 @@ export function renderResult(session: Session, again: (run: RunDetail) => void):
             movesText(moves, 'on the way')),
         ...(same.length ? [h('p', { class: 'match' }, `Identical to ${names(same, withHandovers)}, which computed the same scenario.`)] : []),
         ...(different.length ? [h('p', { class: 'bad' }, `Different from ${names(different)}, although the scenario is the same. That is a fault.`)] : []),
-        h('p', {}, 'To check it, compute the same scenario on one thread. It must print the same digits:'),
-        h('pre', {}, h('code', {}, 'java -jar freshet.jar reference scenario.json')),
+        ...checked(run),
         h('p', { class: 'actions' }, download(run), button('Run it again', () => again(run))),
     );
+}
+
+function checked({ reference, fingerprint }: RunDetail): HTMLElement[] {
+    if (reference === undefined)
+        return [
+            h('p', {}, 'To check it, compute the same scenario on one thread. It must print the same digits:'),
+            h('pre', {}, h('code', {}, 'java -jar freshet.jar reference scenario.json')),
+        ];
+    if (reference === fingerprint) return [h('p', { class: 'match' }, 'Meanwhile one thread has computed the same scenario alone, and got the same digits.')];
+    return [h('p', { class: 'bad' }, `One thread that computed the same scenario alone got ${groupDigits(reference)}. That is a fault.`)];
 }
 
 function renderAlarm(run: RunDetail | null, different: RunDetail[]): void {

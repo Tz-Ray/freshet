@@ -44,6 +44,8 @@ export interface RunDetail {
     state: RunState;
     scenario: Scenario;
     fingerprint: string | null;
+    /** What one thread got for the same scenario. Only the cluster inside the published page works that out. */
+    reference?: string;
     progress: number;
     parts: Part[];
 }

@@ -14,7 +14,9 @@
     "typecheck": "tsc",
     "test": "node --test \"test/*.test.ts\"",
     "build": "tsc && vite build",
-    "smoke": "node test/smoke.mjs"
+    "build:demo": "tsc && vite build --mode demo",
+    "smoke": "node test/smoke.mjs",
+    "smoke:demo": "node test/smoke.mjs demo"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

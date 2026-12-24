@@ -17,5 +17,5 @@
     "skipLibCheck": true,
     "allowJs": true
   },
-  "include": ["src", "test", "vite.config.ts"]
+  "include": ["src", "demo", "test", "vite.config.ts"]
 }

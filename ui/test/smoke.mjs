@@ -3,6 +3,7 @@
 // and a diverged run is announced.
 //
 //   npm run build && npm run smoke
+//   npm run build:demo && npm run smoke:demo     the published page, whose cluster is made of threads of the browser
 //
 //   CHROME=/path/to/chrome     browser to use; otherwise one is looked for
 //   SMOKE_URL=http://host/     test the page at this address, e.g. a real `freshet dev`, instead of the mock
@@ -195,14 +196,37 @@ async function story(browser, url, mocked) {
     await calm.until('nothing plays by itself under reduced motion', `document.getElementById('play')?.innerText === 'Play' && !${button('Play')}.disabled`);
 }
 
+/** The published page. The mock only hands out its files. */
+async function demoStory(browser, url) {
+    const { evaluate, until, send } = await openPage(browser, url);
+    await until('a run has begun by itself', `/Running/.test(${text('result')}) && ${COLOURS} > 20`);
+    await until('worker-1 has work', `/worker-1\\s+partitions? \\d/.test(${text('machines')}) && !!${button('Kill worker-1')}`);
+    await evaluate(`${button('Kill worker-1')}.click()`);
+    await until('others take its partitions over', `/took over partitions? [\\d, to]+ from worker-1/.test(${text('log')})`);
+    const first = await evaluate(killLeader);
+    await until('another coordinator leads', `/leader, term/.test(${text('machines')}) && !!${button(`Restart ${first}`)}`);
+    await evaluate(`${button('Restart worker-1')}.click()`);
+    await until('one thread alone gets the same digits', `/Complete/.test(${text('result')}) && ${text('result')}.includes('got the same digits')`);
+    if (!await evaluate(`/Partitions changed machines|One partition changed/.test(${text('result')})`)) failures.push('no partition moved');
+    await evaluate(`${button('Run it again')}.click()`);
+    await until('a second run gives the same fingerprint', `${text('result')}.includes('Identical to demo')`);
+    const second = await evaluate(killLeader);
+    await until('without a majority the page says so', `${text('link')}.includes('2 of 3 coordinators are down')`);
+    await evaluate(`${button(`Restart ${second}`)}.click()`);
+    await until('the cluster recovers', `/leader, term/.test(${text('machines')}) && ${text('link')} === ''`);
+    await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
+    await until('nothing sticks out at phone width', 'innerWidth === 360 && document.documentElement.scrollWidth <= 360');
+}
+
 const profile = await mkdtemp(join(tmpdir(), 'freshet-smoke-'));
 try {
     const given = process.env.SMOKE_URL;
+    const demo = process.argv[2] === 'demo';
     const mock = fileURLToPath(new URL('../mock/server.mjs', import.meta.url));
-    const url = given ?? `${await start(process.execPath, [mock], /(http:\S+)/, { PORT: '0', MOCK_DEMO: '0', MOCK_RATE: '12000' })}/`;
+    const url = given ?? `${await start(process.execPath, [mock], /(http:\S+)/, { PORT: '0', MOCK_DEMO: '0', MOCK_RATE: '12000', ...(demo && { MOCK_PAGE: '../dist-demo/' }) })}/`;
     const flags = ['--headless', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1280,800', 'about:blank'];
     const browser = await connect(await start(findBrowser(), flags, /DevTools listening on (\S+)/));
-    await story(browser, url, !given);
+    await (demo ? demoStory(browser, url) : story(browser, url, !given));
 } catch (e) {
     failures.push(e.message);
 }

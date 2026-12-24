@@ -38,7 +38,9 @@ const redraw = () => {
     dirty = true;
 };
 
-const session = new Session(new Api(), (what, moved) => {
+// The published page brings a cluster of its own. Any other build asks the server it came from, and does not contain this one.
+const cluster = import.meta.env.MODE === 'demo' ? (await import('../demo/start.ts')).startCluster() : undefined;
+const session = new Session(new Api('', cluster), (what, moved) => {
     if (what === 'river') onRiver();
     if (what === 'cluster' || what === 'run') {
         slots.learn(session.workers);
