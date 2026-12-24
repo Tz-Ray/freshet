@@ -52,4 +52,5 @@ Not checked: Microsoft Excel itself has not been run on the workbook.
 
 - Level pool, free outfall, no outlet pipe or tailwater. The Notes sheet has the full list.
 - Time of concentration is an input. It is not calculated.
-- A land cover row without a soil group gives `#N/A` until it is filled in.
+- A land cover row with an area gives `#N/A` until it has a cover and a soil group, or a curve number of its own. The
+  verdict is FAIL until then.

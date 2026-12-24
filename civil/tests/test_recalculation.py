@@ -134,6 +134,20 @@ def test_unsound_designs_are_flagged(formualizer, name, check):
     assert formualizer.read("Summary", "B5") == "FAIL"
 
 
+@pytest.mark.parametrize(
+    "gap",
+    [
+        {"pre_cover": (Cover("Pasture, good", None, 14.0), Cover("Woods, good", "C", 6.0))},
+        {"post_cover": (Design().post_cover[0], Cover(None, None, 3.0), *Design().post_cover[2:])},
+    ],
+    ids=("no soil group", "no cover"),
+)
+def test_an_area_that_is_not_filled_in_never_passes(engine, gap):
+    """What cannot be calculated has failed no criterion, but it has not met one either."""
+    engine.enter(replace(Design(), **gap))
+    assert engine.read("Summary", "B5") == "FAIL"
+
+
 @pytest.mark.parametrize("scalar", SCALARS, ids=lambda s: s.field)
 def test_every_input_changes_the_results(formualizer, scalar):
     """Changes one input at a time. A result typed in by hand, or an input wired to nothing, fails here."""

@@ -123,7 +123,9 @@ class Builder:
             put_input(ws, f"A{row}", values[f"A{row}"])
             put_input(ws, f"B{row}", values[f"B{row}"])
             lookup = f"INDEX(CN_table,MATCH(A{row},CN_covers,0),MATCH(B{row},CN_groups,0))"
-            put(ws, f"C{row}", f"=IF(D{row}>0,D{row},IF(ISTEXT(A{row}),{lookup},0))", "0;;")
+            # An area without a cover must not count as land that never lets water run off.
+            missing = f"IF(E{row}>0,NA(),0)"
+            put(ws, f"C{row}", f"=IF(D{row}>0,D{row},IF(ISTEXT(A{row}),{lookup},{missing}))", "0;;")
             put_input(ws, f"D{row}", values[f"D{row}"], "0")
             put_input(ws, f"E{row}", values[f"E{row}"], "0.00")
         put(ws, f"F{first}", "Pick a cover and soil group, or type a CN in the override column.").font = SMALL
@@ -533,8 +535,10 @@ class Builder:
         criteria = f"B{CRITERIA_ROW}:D{CRITERIA_ROW + 2}"
         balance = f"B{ROW['closes']}:D{ROW['closes']}"
         inputs = f"G5:G{4 + len(checks)}"
-        failures = f'COUNTIF({criteria},"FAIL")+COUNTIF({balance},"CHECK")+COUNTIF({inputs},"CHECK")'
-        put(ws, "B5", f'=IF({failures}=0,"PASS","FAIL")', bold=True, align="right")
+        # Counts what is good, not what is bad: a cell that shows an error is neither.
+        good = f'COUNTIF({criteria},"PASS")+COUNTIF({balance},"OK")+COUNTIF({inputs},"OK")'
+        everything = f"COUNTA({criteria})+COUNTA({balance})+COUNTA({inputs})"
+        put(ws, "B5", f'=IF({good}={everything},"PASS","FAIL")', bold=True, align="right")
         for cells in ("B5:B5", criteria, balance, inputs):
             verdicts(ws, cells)
 
