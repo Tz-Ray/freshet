@@ -225,7 +225,9 @@ function renderChrome(): void {
     choice.disabled = !runs?.length;
 
     document.body.dataset.link = freshness;
-    const unreachable = refusal ? `The server says: ${refusal}. Still trying.` : 'No coordinator answers at this address. Still trying.';
+    const unreachable = refusal ? `The server says: ${refusal}. Still trying.`
+        : cluster ? 'Starting a cluster in your browser. On a slow connection this takes a moment.'
+        : 'No coordinator answers at this address. Still trying.';
     const since = lastAnswer ? lastAnswer.toLocaleTimeString('en-GB') : '';
     const silent = freshness === 'late' || freshness === 'lost';
     const stuck = noMajority(nodes);
