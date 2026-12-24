@@ -13,8 +13,8 @@
 WORKERS=${WORKERS:-4}
 REACHES=${REACHES:-20000}
 STEPS=${STEPS:-6000}
-# The cluster computes the same scenario this many times over, side by side, so that the kills find it busy. One reference
-# run serves them all. A fast machine may need more; the script says so if it does.
+# The cluster computes the same scenario this many times over, side by side, so that the kills find it busy. A fast machine
+# gets more of them on the way. One reference run serves them all.
 RUNS=${RUNS:-8}
 RUN_TIMEOUT=${RUN_TIMEOUT:-1800}
 # Seconds a killed node stays away.
@@ -22,6 +22,7 @@ AWAY=${AWAY:-5}
 
 WORK=$(mktemp -d)
 NAME=chaos-$(date +%s)-$$
+STARTED=0
 RESUMED=0
 VICTIMS=()
 
@@ -79,7 +80,7 @@ cluster() { ask GET /api/cluster >"$WORK/cluster" || fail "no coordinator answer
 look() {
     local i
     : >"$WORK/answers"
-    for ((i = 1; i <= RUNS; i++)); do
+    for ((i = 1; i <= STARTED; i++)); do
         ask GET "/api/runs/$NAME-$i" >>"$WORK/answers" || fail "no coordinator answers"
     done
     jq -s . "$WORK/answers" >"$WORK/runs"
@@ -93,11 +94,28 @@ ready() {
         jq -e --argjson n "$WORKERS" '.leader and (.workers | length) == $n' "$WORK/cluster" >/dev/null
 }
 
+# begin COUNT: starts that many more runs.
+begin() {
+    local id last=$((STARTED + $1))
+    while ((STARTED < last)); do
+        id=$NAME-$((STARTED + 1))
+        jq --arg id "$id" '. + {id: $id}' "$WORK/scenario.json" >"$WORK/request.json"
+        ask POST /api/runs "$WORK/request.json" >/dev/null || fail "$id was not accepted"
+        STARTED=$((STARTED + 1))
+    done
+    say "started $1 runs of it, $NAME-$((last - $1 + 1)) to $NAME-$last"
+}
+
+# A fast machine would be done with everything before the next strike.
+refill() {
+    look
+    (($(percent) < 50)) || begin "$(((RUNS + 1) / 2))"
+}
+
 must_be_running() {
     look
-    local over
-    over=$(jq -r '[.[] | select(.state != "RUNNING") | "\(.id) is \(.state)"] | join(", ")' "$WORK/runs")
-    [[ -z $over ]] || fail "$over $1, so killing machines proved nothing. Raise RUNS (now $RUNS) or STEPS (now $STEPS)"
+    jq -e 'any(.state == "RUNNING")' "$WORK/runs" >/dev/null ||
+        fail "no run is going on $1, so killing machines proved nothing. Raise RUNS (now $RUNS) or STEPS (now $STEPS)"
 }
 
 # Workers by the number of unfinished partitions they hold that already have a checkpoint, most first.
@@ -106,7 +124,7 @@ busiest() {
            | sort_by(-length, .[0].worker)[] | .[0].worker' "$WORK/parts"
 }
 
-# Victims are chosen from the same look that shows every run going, because a slow worker may lose its partitions at any time.
+# Victims are chosen from the same look that shows that work goes on, because a slow worker may lose its partitions at any time.
 choose() {
     must_be_running "before the kill"
     mapfile -t VICTIMS < <(busiest | head -n "$1")
@@ -173,7 +191,7 @@ all_over() { look; jq -e 'all(.state != "RUNNING")' "$WORK/runs" >/dev/null; }
 
 prove() {
     trap 'fail "line $LINENO: $BASH_COMMAND"' ERR
-    local expected actual started i down
+    local expected actual started down
     until_true 180 "a leader and $WORKERS workers" ready
 
     jq -n --argjson reaches "$REACHES" --argjson steps "$STEPS" \
@@ -185,16 +203,13 @@ prove() {
     say "expected fingerprint $expected, after $((SECONDS - started)) s"
 
     started=$SECONDS
-    for ((i = 1; i <= RUNS; i++)); do
-        jq --arg id "$NAME-$i" '. + {id: $id}' "$WORK/scenario.json" >"$WORK/request.json"
-        ask POST /api/runs "$WORK/request.json" >/dev/null || fail "run $i was not accepted"
-    done
-    say "started $RUNS runs of it, $NAME-1 to $NAME-$RUNS"
-
+    begin "$RUNS"
     strike_workers 1
+    refill
     strike_leader
+    refill
     strike_workers 2
-    # The strikes count only because every run was still RUNNING after each. What follows is the answer.
+    # The strikes count only because there was work going on before and after each. What follows is the answer.
     until_true "$RUN_TIMEOUT" "the runs to finish" all_over
     say "finished in $((SECONDS - started)) s, $(jq 'map(.epoch - 1) | add' "$WORK/parts") changes of owner, $RESUMED takeovers continued from a checkpoint"
 
@@ -203,5 +218,5 @@ prove() {
     ((RESUMED > 0)) || fail "no partition resumed from a checkpoint, so recovery was not tested"
     down=$(fallen)
     [[ -z $down ]] || fail "nodes fell without being killed: $down"
-    printf '\nPASSED: 3 workers and a leader died, and all %s runs have the fingerprint %s, as on one thread\n' "$RUNS" "$actual"
+    printf '\nPASSED: 3 workers and a leader died, and all %s runs have the fingerprint %s, as on one thread\n' "$STARTED" "$actual"
 }

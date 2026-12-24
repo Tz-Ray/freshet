@@ -38,14 +38,14 @@ It computes a scenario on one thread and notes the fingerprint. Then it starts e
 cluster and kills, without warning, a worker, the leader, and two workers at once, bringing each back a little later. It
 passes only if
 
-- every run was still going after every kill, and every unfinished partition of the dead got a new owner,
+- there was work going on before and after every kill, and every unfinished partition of the dead got a new owner,
 - partitions really continued from checkpoints,
-- all eight fingerprints are the same as the first to the last bit,
+- the fingerprints of all runs are the same as the first to the last bit,
 - and no node fell that was not killed.
 
 Expect five to ten minutes, about half of it the single thread. `STEPS` and `REACHES` change the size of a run, `RUNS`
-their number, and `AWAY` how long a node stays dead. If the machine is so fast that a run ends before the last kill, the
-script fails and says so: raise `RUNS`. Needs `docker`, `curl`, `jq` and bash 4.4 or newer.
+their number, and `AWAY` how long a node stays dead. On a fast machine the runs may be half done before the next kill. Then
+it starts more of them, so that there is something to hit. Needs `docker`, `curl`, `jq` and bash 4.4 or newer.
 
 ## On Kubernetes, with kind
 
