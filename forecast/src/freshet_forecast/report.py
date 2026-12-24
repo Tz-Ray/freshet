@@ -68,15 +68,19 @@ def tables(result: dict) -> str:
         "Scores show the **median** over basins and, in brackets, the lower and upper quartile. The lead is the median",
         "over basins of the LSTM's NSE minus the method's, with a 95% bootstrap interval from resampling basins.",
         "",
-        "Median NSE by climate:",
+        "Median NSE by climate. The last column is the median over those basins of the LSTM's NSE minus the bucket",
+        "model's, and how often the LSTM is the better of the two:",
         "",
-        "| | Basins | " + " | ".join(("LSTM", "Bucket", "Ridge", "Average year")) + " |",
-        "|---|---|---|---|---|---|",
+        "| | Basins | " + " | ".join(("LSTM", "Bucket", "Ridge", "Average year", "Lead over the bucket model")) + " |",
+        "|---|---|---|---|---|---|---|",
     ]
     for name, experiment in result["experiments"].items():
         for group, row in experiment["by_climate"].items():
             scores = " | ".join(f"{v:.2f}" for v in row["median_nse"].values())
-            out.append(f"| {name}, {group} | {row['basins']} | {scores} |")
+            leads = [b[name]["network"][0] - b[name]["bucket"][0] for b in result["per_basin"] if b["group"] == group]
+            lead = round(float(np.median(leads)), 2) + 0.0  # without the sign of a zero
+            better = sum(x > 0 for x in leads)
+            out.append(f"| {name}, {group} | {row['basins']} | {scores} | {lead:.2f} ({better} of {row['basins']}) |")
     return "\n".join(out)
 
 

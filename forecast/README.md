@@ -34,16 +34,17 @@ Single LSTM seeds: median NSE 0.45 to 0.48.
 Scores show the **median** over basins and, in brackets, the lower and upper quartile. The lead is the median
 over basins of the LSTM's NSE minus the method's, with a 95% bootstrap interval from resampling basins.
 
-Median NSE by climate:
+Median NSE by climate. The last column is the median over those basins of the LSTM's NSE minus the bucket
+model's, and how often the LSTM is the better of the two:
 
-| | Basins | LSTM | Bucket | Ridge | Average year |
-|---|---|---|---|---|---|
-| known, wet | 36 | 0.77 | 0.70 | 0.57 | 0.13 |
-| known, dry | 16 | 0.59 | 0.55 | 0.36 | 0.06 |
-| known, snowy | 8 | 0.87 | 0.76 | 0.58 | 0.55 |
-| unseen, wet | 36 | 0.57 | 0.55 | 0.36 | 0.01 |
-| unseen, dry | 16 | 0.17 | 0.11 | 0.07 | -0.11 |
-| unseen, snowy | 8 | 0.77 | 0.49 | 0.30 | 0.26 |
+| | Basins | LSTM | Bucket | Ridge | Average year | Lead over the bucket model |
+|---|---|---|---|---|---|---|
+| known, wet | 36 | 0.77 | 0.70 | 0.57 | 0.13 | 0.04 (25 of 36) |
+| known, dry | 16 | 0.59 | 0.55 | 0.36 | 0.06 | 0.11 (15 of 16) |
+| known, snowy | 8 | 0.87 | 0.76 | 0.58 | 0.55 | 0.10 (7 of 8) |
+| unseen, wet | 36 | 0.57 | 0.55 | 0.36 | 0.01 | 0.00 (18 of 36) |
+| unseen, dry | 16 | 0.17 | 0.11 | 0.07 | -0.11 | 0.21 (11 of 16) |
+| unseen, snowy | 8 | 0.77 | 0.49 | 0.30 | 0.26 | 0.28 (7 of 8) |
 <!-- results:end -->
 
 ![Share of basins reaching each score, for both experiments](results/skill.png)
@@ -52,8 +53,8 @@ Median NSE by climate:
 gauges by NSE and 42 by KGE. A single network, without averaging five seeds, loses to it at 14 to 19 gauges.
 
 **At gauges it has never seen, it does not clearly beat the bucket model.** The medians are 0.46 and 0.44, the bucket model
-is better at 24 of 60 gauges, and the interval for the lead includes zero. Its advantage there is mostly in snowy basins,
-and there are only eight of those.
+is better at 24 of 60 gauges, and the interval for the lead includes zero. Its advantage there is in snowy basins, where it
+is better at 7 of 8, and in dry ones, at 11 of 16. In wet ones, which are more than half of all, there is none.
 
 Where the network fails:
 - *Rivers that carry little of their rain.* At the seven gauges where less than 15% of the rain becomes flow, its median
@@ -74,6 +75,10 @@ Where the network fails:
 | Daily mean flow | [USGS NWIS](https://waterservices.usgs.gov/) daily values, parameter 00060 | target |
 | Gauge position, drainage area | USGS NWIS site service | inputs, unit conversion |
 | Rain, temperature, sunlight, humidity, day length | [Daymet v4](https://daymet.ornl.gov/) single-pixel API | inputs |
+
+Daymet: Thornton, M.M., R. Shrestha, Y. Wei, P.E. Thornton, S-C. Kao, and B.E. Wilson. 2022. Daymet: Daily Surface Weather
+Data on a 1-km Grid for North America, Version 4 R1. ORNL DAAC, Oak Ridge, Tennessee, USA.
+https://doi.org/10.3334/ORNLDAAC/2129
 
 60 gauges across the United States, 1980 to 2020, with drainage areas from 27 to 2150 km². The list
 ([gauges.csv](src/freshet_forecast/gauges.csv)) was written down from knowledge of the CAMELS and HCDN sets of rivers with
