@@ -33,6 +33,9 @@ export interface Saved extends Checkpoint {
     flows: Float64Array;
 }
 
+/** Steps of rain that are worked out in one go. With steps of a second, each of them can spread over thousands of later ones. */
+const STRETCH = 1000;
+
 /** One partition of the river, computed one step after the other. */
 export class Piece {
     readonly size: number;
@@ -42,6 +45,9 @@ export class Piece {
     readonly #river: Cut;
     readonly #reaches: number[];
     readonly #runoff: Float64Array[] = [];
+    /** Works out the next row of it. */
+    #rain: ReturnType<typeof runoff> | undefined;
+    #row = new Float64Array(0);
     readonly #coefficients: ReturnType<typeof routing>[];
     /** Where the water comes from: another row of this piece, or the outflow of another one. */
     readonly #sources: { row: number; from: number }[][];
@@ -67,15 +73,20 @@ export class Piece {
     }
 
     /**
-     * Works out what the rain brings to one more reach. True once that is done for all. It takes far longer than the rest, and
-     * a machine that did it in one go would not be heard from meanwhile and be taken for dead.
+     * Works out a little more of what the rain brings to each reach. True once that is done for all. It takes far longer than the
+     * rest, and a machine that did it in one go would not be heard from meanwhile and be taken for dead.
      */
     prepare(): boolean {
         const reach = this.#reaches[this.#runoff.length];
         if (reach === undefined) return true;
-        const row = new Float64Array(this.#steps);
-        runoff(this.#river.basin, reach, this.#scenario.storm, this.#scenario.dtSeconds, row);
-        this.#runoff.push(row);
+        if (!this.#rain) {
+            this.#row = new Float64Array(this.#steps);
+            this.#rain = runoff(this.#river.basin, reach, this.#scenario.storm, this.#scenario.dtSeconds, this.#row);
+        }
+        if (this.#rain(STRETCH)) {
+            this.#runoff.push(this.#row);
+            this.#rain = undefined;
+        }
         return false;
     }
 

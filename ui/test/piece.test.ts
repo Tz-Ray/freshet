@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { digest } from '../demo/digest.ts';
 import { type Checkpoint, cut, Piece, reachesOf } from '../demo/piece.ts';
-import { simulate } from '../mock/basin.mjs';
+import { runoff, simulate } from '../mock/basin.mjs';
 import { DEFAULTS } from '../src/scenario.ts';
 
 /** Machines that forget everything at any moment, except for what they have saved. */
@@ -41,3 +41,19 @@ for (const [seed, partitions, checkpointEvery] of [[1, 1, 24], [2, 7, 10], [3, 4
         assert.ok(killed > 0);
         assert.equal(await digest(flows), await digest(simulate(river.basin, scenario.storm, steps, scenario.dtSeconds)));
     });
+
+test('the rain on one reach is worked out in small stretches, to the same bits', () => {
+    const scenario = { ...DEFAULTS, reaches: 1, partitions: 1, steps: 1_000_000 };
+    const piece = new Piece(scenario, cut(scenario), 0);
+    let calls = 1;
+    while (!piece.prepare()) calls++;
+    assert.ok(calls > 500, `${scenario.steps} steps took only ${calls} calls, in which the machine says nothing`);
+
+    const { basin } = cut(scenario);
+    const [whole, pieces] = [new Float64Array(50_000), new Float64Array(50_000)];
+    runoff(basin, 0, scenario.storm, 1, whole)(whole.length);
+    const rain = runoff(basin, 0, scenario.storm, 1, pieces);
+    while (!rain(777));
+    assert.ok(whole.at(-1)! > 0);
+    assert.deepEqual(pieces, whole);
+});

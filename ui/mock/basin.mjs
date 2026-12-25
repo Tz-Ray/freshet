@@ -1,5 +1,5 @@
-// The same basin, partitioning and flood physics as the Java modules `hydro` and `engine`, condensed. The mock needs a
-// river shaped like the real one and flows that behave; it does not promise the same last bit.
+// The same basin, partitioning and flood physics as the Java modules `hydro` and `engine`, condensed. The flows are the same
+// but for their last bits, because a browser may round `Math.exp` or `**` in its own way. `test/basin.test.ts` compares them.
 
 const MASK = (1n << 64n) - 1n;
 
@@ -132,16 +132,19 @@ export function routing(basin, i, dt) {
     const speed = ((5 / 3) * unit) / depth;
     const sections = Math.max(1, Math.round(basin.length[i] / (speed * dt)));
     const dx = basin.length[i] / sections;
-    let k = dx / speed;
-    let x = 0.5 * (1 - unit / (slope * speed * dx));
-    x = Math.max(0, Math.min(x, 0.5, dt / (2 * k)));
-    k = Math.max(k, dt / (2 * (1 - x)));
-    x = Math.min(x, dt / (2 * k));
+    // As in Muskingum.java: the travel time k stays what it is, and x is kept where no coefficient is negative.
+    const k = dx / speed;
+    const half = dt / (2 * k);
+    const x = Math.max(-half, Math.min(0.5 * (1 - unit / (slope * speed * dx)), half, 1 - half));
     const d = 2 * k * (1 - x) + dt;
-    return { sections, c1: Math.max(0, (dt - 2 * k * x) / d), c2: (dt + 2 * k * x) / d, c3: Math.max(0, (2 * k * (1 - x) - dt) / d) };
+    const [c1, c2, c3] = [dt - 2 * k * x, dt + 2 * k * x, 2 * k * (1 - x) - dt].map((c) => Math.max(0, c / d));
+    return { sections, c1, c2, c3 };
 }
 
-/** What runs off the land beside reach `i` into it, at every step, written over `inflow`. */
+/**
+ * What runs off the land beside reach `i` into it, at every step, written over `inflow`. Gives a function that works out the next
+ * `count` steps of rain and says whether that was all. With short steps it takes seconds, which not everybody can be silent for.
+ */
 export function runoff(basin, i, storm, dt, inflow) {
     const steps = inflow.length;
     const heading = (storm.headingDeg * Math.PI) / 180;
@@ -155,13 +158,17 @@ export function runoff(basin, i, storm, dt, inflow) {
     const uh = unitHydrograph(basin.lag[i], dt / 3600);
     inflow.fill(0);
     let excess = 0;
-    for (let s = 0; s < steps; s++) {
-        const rain = rainHere * typeII(((s + 1) * dt) / 3600 - delay) - 0.2 * retention;
-        const now = rain <= 0 ? 0 : (rain * rain) / (rain + retention);
-        const flow = ((now - excess) * basin.area[i] * 1000) / dt;
-        excess = now;
-        if (flow > 0) for (let k = 0; k < uh.length && s + k < steps; k++) inflow[s + k] += flow * uh[k];
-    }
+    let s = 0;
+    return (count) => {
+        for (const end = Math.min(steps, s + count); s < end; s++) {
+            const rain = rainHere * typeII(((s + 1) * dt) / 3600 - delay) - 0.2 * retention;
+            const now = rain <= 0 ? 0 : (rain * rain) / (rain + retention);
+            const flow = ((now - excess) * basin.area[i] * 1000) / dt;
+            excess = now;
+            if (flow > 0) for (let k = 0; k < uh.length && s + k < steps; k++) inflow[s + k] += flow * uh[k];
+        }
+        return s === steps;
+    };
 }
 
 /** The reaches that flow into each reach. Everybody adds them up in this order, because the last bit depends on it. */
@@ -178,7 +185,7 @@ export function simulate(basin, storm, steps, dt) {
     const flows = new Float64Array(n * steps);
     const inflow = new Float64Array(steps);
     for (let i = n - 1; i >= 0; i--) {
-        runoff(basin, i, storm, dt, inflow);
+        runoff(basin, i, storm, dt, inflow)(steps);
         for (const u of above[i]) for (let s = 0; s < steps; s++) inflow[s] += flows[u * steps + s];
         const { sections, c1, c2, c3 } = routing(basin, i, dt);
         for (let j = 0; j < sections; j++) {
