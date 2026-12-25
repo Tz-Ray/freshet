@@ -22,13 +22,14 @@ export class HttpError extends Error {
  * of each part, and gives `run.finalFingerprint`. It calls `heard(name)` while a worker lives, and `tick()` often.
  *
  * @param {{
- *     workerCount?: number, chaosAllowed?: boolean, deadAfter?: number, most?: { reaches: number, flows: number },
+ *     workerCount?: number, chaosAllowed?: boolean, deadAfter?: number, most?: { reaches: number, flows: number, partitions: number },
  *     started?: (run: any) => void, assigned?: (run: any, p: number, before: string) => void, ended?: (run: any) => void,
  *     killed?: (name: string) => void, restarted?: (name: string) => void,
  * }} [options]
  */
 export function createCluster({
-    workerCount = 4, chaosAllowed = true, deadAfter = 1500, most = { reaches: 5_000_000, flows: Infinity },
+    workerCount = 4, chaosAllowed = true, deadAfter = 1500,
+    most = { reaches: 5_000_000, flows: Infinity, partitions: 10_000 },
     started = () => {}, assigned = () => {}, ended = () => {}, killed = () => {}, restarted = () => {},
 } = {}) {
     const coordinators = new Map([0, 1, 2].map((i) => [`coordinator-${i}`, { up: true }]));
@@ -54,7 +55,7 @@ export function createCluster({
         range('gaugeEvery', 1, 2 ** 31 - 1);
         range('steps', 1, 1_000_000);
         if (s.reaches * s.steps > most.flows) throw new HttpError(400, `${s.reaches} reaches times ${s.steps} steps is more than this can hold`);
-        range('partitions', 1, 10_000);
+        range('partitions', 1, most.partitions);
         range('checkpointEvery', 1, 100_000);
         if (!(s.storm.depthMm >= 0) || !(s.storm.radiusKm > 0) || !(s.storm.speedKmh >= 0)) {
             throw new HttpError(400, `bad storm: depth ${s.storm.depthMm}, radius ${s.storm.radiusKm}, speed ${s.storm.speedKmh}`);

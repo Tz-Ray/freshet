@@ -73,7 +73,11 @@ function checked({ reference, fingerprint }: RunDetail): HTMLElement[] {
             h('p', {}, 'To check it, compute the same scenario on one thread. It must print the same digits:'),
             h('pre', {}, h('code', {}, 'java -jar freshet.jar reference scenario.json')),
         ];
-    if (reference === fingerprint) return [h('p', { class: 'match' }, 'Meanwhile one thread has computed the same scenario alone, and got the same digits.')];
+    if (reference === fingerprint)
+        return [
+            h('p', { class: 'match' }, 'Meanwhile one thread has computed the same scenario alone, and got the same digits.'),
+            h('p', { class: 'quiet' }, 'The Java program prints other digits for this scenario. It computes the same flood, but rounds the last bits differently and has another way to make a fingerprint.'),
+        ];
     return [h('p', { class: 'bad' }, `One thread that computed the same scenario alone got ${groupDigits(reference)}. That is a fault.`)];
 }
 

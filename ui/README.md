@@ -34,7 +34,8 @@ Node 24 or later. Run `npm ci` first.
 partitioning and the flood physics from the Java modules, computes the whole run at once in a thread, and then reveals it
 at the pace at which workers would. Killed workers lose what they had not saved, others take over from the last
 checkpoint, and without a majority of coordinators runs answer 503. So the page meets the same situations as with the real
-cluster, but the fingerprints are not the ones `freshet reference` prints. Like the real server it refuses a POST without
+cluster. The flows are the Java program's but for their last bits, which `test/basin.test.ts` checks with a recorded
+series. The fingerprints are not the ones `freshet reference` prints. Like the real server it refuses a POST without
 `Content-Type: application/json`.
 
 It takes `PORT`, `MOCK_RATE`, `MOCK_WORKERS`, `MOCK_CHAOS=0` (machines cannot be killed) and `MOCK_DEMO=0` (starts without
@@ -48,6 +49,10 @@ It needs no server, because it brings a cluster along ([demo/](demo/)). Every wo
 its partitions step by step, gets the inflow from the ones upstream, and hands in a checkpoint every few steps. Killing it
 ends the thread. Whoever takes over has only the last checkpoint. Another thread computes the same scenario alone, and the
 page compares the two fingerprints. `test/piece.test.ts` does the same with hundreds of forgetful machines.
+
+Those fingerprints cannot be compared with the Java program's. The flows are the same but for their last bits, because
+JavaScript lets a browser round `Math.exp` and `**` in its own way, and the digits come from another digest. The page says so
+under a finished run. It takes at most 20,000 reaches, 200 partitions and 10 million flows.
 
 What it leaves out is the hard part of the Java program: there is no Raft here. Which coordinator leads is played by
 `mock/cluster.mjs`, which the mock uses as well, flows pass through one thread that also stands in for the database, and

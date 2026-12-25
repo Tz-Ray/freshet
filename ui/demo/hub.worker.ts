@@ -35,7 +35,7 @@ const machines = new Map<string, Worker>();
 const tell = (name: string, message: ToMachine): void => machines.get(name)?.postMessage(message);
 
 const cluster = createCluster({
-    most: { reaches: 20_000, flows: 10_000_000 },
+    most: { reaches: 20_000, flows: 10_000_000, partitions: 200 }, // every partition is sent with a copy of the whole river
     deadAfter: 2500, // a browser on a busy computer can be slow to give a thread its turn
     started(run: Run) {
         run.flows = new Float64Array(run.scenario.reaches * run.scenario.steps);
