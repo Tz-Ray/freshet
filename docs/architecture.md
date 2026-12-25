@@ -46,6 +46,11 @@ Each assignment carries an **epoch** that rises by one whenever a partition chan
 goes to worker 2 as epoch 5", which has no effect unless the current epoch is 4, so of two competing decisions only the
 first counts. Workers follow the newest plan, ordered by the leader's term and its position in the log.
 
+The first leader of a new cluster also gives it an **id**, a random number that goes through the log like every other decision.
+Plans, heartbeats and the messages between workers carry it. If all coordinators lose their logs, the next cluster has another
+id. A worker that sees it drops everything it holds, and the leader ignores what a worker reports under the old one. Terms and
+run names begin anew in such a cluster and could not tell the two apart.
+
 A worker counts as alive while its heartbeats arrive *and* they show that recent plans have reached it. One that can talk
 but not hear would otherwise keep its partitions and never work on them. A wrong guess costs some work, never correctness.
 
@@ -70,6 +75,15 @@ database survives, a new run with an old name cannot continue from another scena
 
 A replacement worker loads the last checkpoint and recomputes from there. If two workers save the same checkpoint, the
 second must be identical to the first; a difference stops the run as *diverged* rather than hiding it.
+
+## Changing versions
+
+A coordinator keeps its data directory. A log without an id gets one from the first leader that knows of ids, and the runs in it
+go on. There is no way back: an earlier version stops when it meets an id in its log. So stop all coordinators and start them
+again with the new version, instead of replacing one after the other.
+
+Workers from before the id and coordinators that send it refuse each other's messages. Until the workers are new as well, runs
+stand still, and then they go on from their checkpoints.
 
 ## Staying responsive
 

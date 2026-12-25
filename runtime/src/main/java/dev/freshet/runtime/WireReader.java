@@ -68,6 +68,10 @@ public final class WireReader {
         return n;
     }
 
+    public boolean atEnd() {
+        return !in.hasRemaining();
+    }
+
     public void end() {
         if (in.hasRemaining()) {
             throw new MalformedException(in.remaining() + " trailing bytes");

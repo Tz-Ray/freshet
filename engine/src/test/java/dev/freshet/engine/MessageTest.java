@@ -26,13 +26,13 @@ class MessageTest {
     void theShortestMessagesSurviveTheTrip() {
         for (String s : List.of("", "a", "a much longer name")) {
             for (EngineMessage m : List.of(
-                    new Heartbeat(s, 5, 6, List.of(new Holding(s, 0, 1, true, false, 7), new Holding(s, 1, 1, false, true, 0))),
-                    new Plan(3, 4, 5, List.of(new RunPlan(s, SCENARIO, List.of(new Slot(s, 1), new Slot(s, 2)))), List.of(new Address(s, s))),
-                    new Plan(3, 4, 5, List.of(new RunPlan(s, SCENARIO, List.of())), List.of()),
-                    new Need(s, 1, 2, 3, true))) {
+                    new Heartbeat(9, s, 5, 6, List.of(new Holding(s, 0, 1, true, false, 7), new Holding(s, 1, 1, false, true, 0))),
+                    new Plan(9, 3, 4, 5, List.of(new RunPlan(s, SCENARIO, List.of(new Slot(s, 1), new Slot(s, 2)))), List.of(new Address(s, s))),
+                    new Plan(9, 3, 4, 5, List.of(new RunPlan(s, SCENARIO, List.of())), List.of()),
+                    new Need(9, s, 1, 2, 3, true))) {
                 assertEquals(m, EngineMessage.decode(m.encode()));
             }
-            Flow back = (Flow) EngineMessage.decode(new Flow(s, 1, 2, 3, new double[] {4}).encode());
+            Flow back = (Flow) EngineMessage.decode(new Flow(9, s, 1, 2, 3, new double[] {4}).encode());
             assertArrayEquals(new double[] {4}, back.flows());
         }
     }
@@ -57,6 +57,23 @@ class MessageTest {
         b.apply(7, ControlState.cancel("r"));
         assertEquals(RunView.State.COMPLETE, b.view("r").state(), "what has finished stays finished");
         assertEquals(ControlState.IGNORED, b.apply(8, ControlState.cancel("unknown"))[0]);
+    }
+
+    @Test
+    void aClusterKeepsTheFirstIdItGets() {
+        ControlState a = new ControlState();
+        a.apply(1, ControlState.submit("r", SCENARIO, 2));
+        byte[] now = a.snapshot();
+        byte[] fromAnEarlierVersion = Arrays.copyOf(now, now.length - Long.BYTES);
+        ControlState b = new ControlState();
+        b.cluster = 5;
+        b.restore(fromAnEarlierVersion);
+        assertEquals(0, b.cluster, "a data directory of an earlier version still has to get one");
+        assertEquals(a.view("r"), b.view("r"));
+        assertEquals(ControlState.DONE, b.apply(2, ControlState.name(7))[0]);
+        assertEquals(ControlState.IGNORED, b.apply(3, ControlState.name(8))[0]);
+        a.restore(b.snapshot());
+        assertEquals(7, a.cluster);
     }
 
     @Test
@@ -116,10 +133,12 @@ class MessageTest {
 
     @Test
     void rejectsGarbage() {
-        byte[] good = new Need("run", 1, 2, 3, true).encode();
+        byte[] good = new Need(9, "run", 1, 2, 3, true).encode();
         for (int cut = 1; cut < good.length; cut++) {
             byte[] part = Arrays.copyOf(good, cut);
             assertThrows(WireReader.MalformedException.class, () -> EngineMessage.decode(part));
         }
+        byte[] fromAnEarlierVersion = new dev.freshet.runtime.WireWriter().u8(EngineMessage.ENGINE).u8(4).str("run").i32(1).i32(2).i32(3).bool(true).toBytes();
+        assertThrows(WireReader.MalformedException.class, () -> EngineMessage.decode(fromAnEarlierVersion));
     }
 }

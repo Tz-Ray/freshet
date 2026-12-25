@@ -106,6 +106,8 @@ public final class Worker implements Program {
     private final Map<String, Prepared> prepared = new HashMap<>();
     private final Set<String> preparing = new HashSet<>();
     private Map<String, RunPlan> plans = Map.of();
+    /** Id of the cluster that everything above belongs to, or 0 before the first plan. */
+    private long cluster;
     private long planTerm = -1;
     private long planVersion = -1;
     /** When, on the leader's clock, the leader sent the latest plan that arrived here. */
@@ -134,7 +136,7 @@ public final class Worker implements Program {
             long fingerprint = t.finished() ? t.compute.fingerprint() : 0;
             holdings.add(new Holding(t.key.run, t.key.partition, t.epoch, t.finished(), t.diverged, fingerprint));
         }
-        byte[] beat = new Heartbeat(address, planTerm, planSentAt, holdings).encode();
+        byte[] beat = new Heartbeat(cluster, address, planTerm, planSentAt, holdings).encode();
         for (String c : coordinators) {
             env.send(c, beat);
         }
@@ -144,8 +146,8 @@ public final class Worker implements Program {
     public void onMessage(String from, byte[] payload) {
         switch (EngineMessage.decode(payload)) {
             case Plan m when coordinators.contains(from) -> onPlan(m);
-            case Flow m -> onFlow(m);
-            case Need m -> onNeed(m);
+            case Flow m when m.cluster() == cluster -> onFlow(m);
+            case Need m when m.cluster() == cluster -> onNeed(m);
             default -> { }
         }
     }
@@ -162,6 +164,10 @@ public final class Worker implements Program {
     // --- Taking and giving up partitions.
 
     private void onPlan(Plan m) {
+        if (m.cluster() != cluster) {
+            forget();
+            cluster = m.cluster();
+        }
         if (m.term() < planTerm || m.term() == planTerm && m.version() < planVersion) {
             return;
         }
@@ -176,6 +182,18 @@ public final class Worker implements Program {
         m.runs().forEach(this::takeUp);
     }
 
+    /**
+     * The coordinators have lost their logs and begun a new cluster. It counts its terms from the start, and a run of the same
+     * name can be another scenario. Work of the old cluster that is still under way finds that nobody waits for it.
+     */
+    private void forget() {
+        tasks.clear();
+        prepared.clear();
+        preparing.clear();
+        planTerm = -1;
+        planVersion = -1;
+    }
+
     /** Starts whatever this worker owns of a run and has not started yet. */
     private void takeUp(RunPlan plan) {
         String run = plan.run();
@@ -187,7 +205,11 @@ public final class Worker implements Program {
             Prepared shared = prepared.get(run);
             if (shared == null) {
                 if (preparing.add(run)) {
+                    long wantedBy = cluster;
                     env.offload(() -> prepare(plan.scenario()), result -> {
+                        if (wantedBy != cluster) {
+                            return;
+                        }
                         preparing.remove(run);
                         if (plans.containsKey(run)) {
                             prepared.put(run, result);
@@ -377,7 +399,7 @@ public final class Worker implements Program {
         do {
             int last = Math.min(t.compute.outletTo(), first + MAX_FLOWS_PER_MESSAGE);
             double[] flows = t.compute.outlet(first, last);
-            env.send(owner, new Flow(t.key.run, t.key.partition, t.compute.outletFrom(), first, flows).encode());
+            env.send(owner, new Flow(cluster, t.key.run, t.key.partition, t.compute.outletFrom(), first, flows).encode());
             first = last;
         } while (first < t.compute.outletTo());
         t.sent = t.compute.outletTo();
@@ -416,7 +438,7 @@ public final class Worker implements Program {
         if (resend) {
             t.askedAt[k] = env.now();
         }
-        env.send(ownerOf(t.key.run, above), new Need(t.key.run, above, t.compute.wants(k), t.saved, resend).encode());
+        env.send(ownerOf(t.key.run, above), new Need(cluster, t.key.run, above, t.compute.wants(k), t.saved, resend).encode());
     }
 
     private void onNeed(Need m) {

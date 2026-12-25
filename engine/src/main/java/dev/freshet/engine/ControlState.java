@@ -20,6 +20,7 @@ final class ControlState implements StateMachine {
     private static final int FINISH = 3;
     private static final int DIVERGE = 4;
     private static final int CANCEL = 5;
+    private static final int NAME = 6;
 
     static final class Run {
         final Scenario scenario;
@@ -58,6 +59,11 @@ final class ControlState implements StateMachine {
     }
 
     final Map<String, Run> runs = new TreeMap<>();
+    /**
+     * A random number that stands for this log, or 0 until the first leader has chosen one. If all coordinators lose their logs,
+     * the next cluster gets another, and the workers that are still there know that what they hold belongs to the old one.
+     */
+    long cluster;
 
     static byte[] submit(String run, Scenario scenario, int partitions) {
         WireWriter w = new WireWriter().u8(SUBMIT).str(run).i32(partitions);
@@ -83,10 +89,21 @@ final class ControlState implements StateMachine {
         return new WireWriter().u8(CANCEL).str(run).toBytes();
     }
 
+    /** Of several proposals the first one counts. */
+    static byte[] name(long cluster) {
+        return new WireWriter().u8(NAME).i64(cluster).toBytes();
+    }
+
     @Override
     public byte[] apply(long index, byte[] command) {
         WireReader r = new WireReader(command);
         int kind = r.u8();
+        if (kind == NAME) {
+            long proposed = r.i64();
+            boolean first = cluster == 0;
+            cluster = first ? proposed : cluster;
+            return new byte[] {first ? DONE : IGNORED};
+        }
         String id = r.str();
         Run run = runs.get(id);
         byte result;
@@ -148,7 +165,7 @@ final class ControlState implements StateMachine {
                 w.str(run.owner[p]).i64(run.epoch[p]).bool(run.done[p]);
             }
         });
-        return w.toBytes();
+        return w.i64(cluster).toBytes();
     }
 
     @Override
@@ -174,6 +191,7 @@ final class ControlState implements StateMachine {
             }
             runs.put(id, run);
         }
+        cluster = r.atEnd() ? 0 : r.i64(); // snapshots of earlier versions have none
         r.end();
     }
 

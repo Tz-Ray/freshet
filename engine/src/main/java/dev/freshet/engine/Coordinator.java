@@ -193,7 +193,7 @@ public final class Coordinator implements Program {
         }
         if (payload[0] == EngineMessage.RAFT) {
             raft.onMessage(from, Arrays.copyOfRange(payload, 1, payload.length));
-        } else if (EngineMessage.decode(payload) instanceof Heartbeat h && raft.isReady()) {
+        } else if (EngineMessage.decode(payload) instanceof Heartbeat h && raft.isReady() && state.cluster != 0) {
             onHeartbeat(from, h);
         }
     }
@@ -201,12 +201,14 @@ public final class Coordinator implements Program {
     private void onHeartbeat(String worker, Heartbeat h) {
         WorkerInfo before = workers.get(worker);
         long reachedAt = before == null ? env.now() : before.reachedAt;
-        if (h.planTerm() == raft.term()) {
+        boolean ours = h.cluster() == state.cluster;
+        if (ours && h.planTerm() == raft.term()) {
             reachedAt = Math.max(reachedAt, h.planSentAt());
         }
-        workers.put(worker, new WorkerInfo(env.now(), reachedAt, h.address(), h.holdings()));
+        List<Holding> holdings = ours ? h.holdings() : List.of();
+        workers.put(worker, new WorkerInfo(env.now(), reachedAt, h.address(), holdings));
         env.learnAddress(worker, h.address());
-        for (Holding held : h.holdings()) {
+        for (Holding held : holdings) {
             ControlState.Run run = state.runs.get(held.run());
             if (run == null || !run.active()) {
                 continue;
@@ -232,7 +234,7 @@ public final class Coordinator implements Program {
         });
         List<Address> addresses = new ArrayList<>();
         workers.forEach((id, w) -> addresses.add(new Address(id, w.address)));
-        env.send(worker, new Plan(raft.term(), raft.applied(), env.now(), plans, addresses).encode());
+        env.send(worker, new Plan(state.cluster, raft.term(), raft.applied(), env.now(), plans, addresses).encode());
     }
 
     private boolean alive(WorkerInfo w) {
@@ -249,6 +251,10 @@ public final class Coordinator implements Program {
     /** Hands partitions without a living owner to the least loaded worker, and now and then evens out the load. */
     private void review() {
         env.schedule(config.planMillis(), this::review);
+        if (raft.isReady() && state.cluster == 0) {
+            decide("", -1, ControlState.name(env.random().nextLong() | 1));
+            return;
+        }
         long now = env.now();
         // A new leader first gives every worker time to report. Otherwise it would take them all for dead.
         if (!raft.isReady() || now - leadingSince < config.deadAfterMillis()) {

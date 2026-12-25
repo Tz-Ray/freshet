@@ -55,7 +55,7 @@ Three earlier versions passed review by eye and failed in simulation. None gave 
 ## Mistakes the simulator could not see
 
 A simulation is only as harsh as its world. Reading the code again turned up these, and the simulated world now contains
-what it would have taken to find the first three. The last two have tests of their own.
+what it would have taken to find the first three. The others have tests of their own.
 
 | What was wrong | What it did | Why the simulator missed it |
 |---|---|---|
@@ -63,5 +63,6 @@ what it would have taken to find the first three. The last two have tests of the
 | Nodes only ever died between two events | An answer that leaves before the disk has it looked harmless | Disk calls could not be interrupted |
 | Run names of three letters or fewer broke the heartbeats | The cluster stood still | All simulated names were longer |
 | A run was known by its name alone | After losing the coordinators' log but not the database, a new run could continue from another scenario's checkpoints | Runs had only one name and one scenario |
+| Workers too knew a run by its name alone | When all coordinators lost their logs and the workers went on, a new run under an old name could end with the old one's fingerprint. After other timings no new run started at all | Coordinators only ever lost what they had not synced |
 | A failure in background work was swallowed | The node waited for ever for the result | Background work never failed |
 
