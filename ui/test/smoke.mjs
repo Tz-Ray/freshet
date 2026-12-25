@@ -248,7 +248,8 @@ try {
 } catch (e) {
     failures.push(e.message);
 }
-for (const child of children) {
+// The browser first: a page whose server is gone would complain about it.
+for (const child of children.reverse()) {
     child.removeAllListeners('exit');
     if (child.exitCode === null) await new Promise((resolve) => child.on('exit', resolve).kill());
 }
