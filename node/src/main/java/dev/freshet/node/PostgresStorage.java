@@ -4,6 +4,7 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import dev.freshet.engine.Checkpoint;
 import dev.freshet.engine.RunStore;
+import dev.freshet.engine.Scenario;
 import dev.freshet.runtime.Env;
 import java.io.IOException;
 import java.io.InputStream;
@@ -30,7 +31,7 @@ import org.postgresql.PGConnection;
 /** Checkpoints and results in PostgreSQL. */
 final class PostgresStorage implements Storage {
     private static final Logger LOG = System.getLogger(PostgresStorage.class.getName());
-    private static final int CONNECTIONS = 4;
+    private static final int CONNECTIONS = Scenario.SAVED_AT_ONCE;
     /** Any constant will do; it only has to be the same on every node. */
     private static final long SCHEMA_LOCK = 0x6672657368657401L;
 

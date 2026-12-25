@@ -75,6 +75,7 @@ final class HttpApi implements AutoCloseable {
     private final Cluster cluster;
     private final Results results;
     private final Path uiDirectory;
+    private final long workerHeap;
     /** Basins are expensive to grow and never change, so the last few are kept. */
     private final Map<Scenario, byte[]> networks = new LinkedHashMap<>(8, 0.75f, true) {
         @Override
@@ -88,12 +89,16 @@ final class HttpApi implements AutoCloseable {
             r -> Thread.ofPlatform().daemon().name("basins").unstarted(r));
     private final boolean localOnly;
 
-    /** @param place where to listen. On a loopback address, only requests that name this machine are answered */
-    HttpApi(InetSocketAddress place, Metrics metrics, Cluster cluster, Results results, Path uiDirectory) throws IOException {
+    /**
+     * @param place where to listen. On a loopback address, only requests that name this machine are answered
+     * @param workerHeap bytes of heap a run may need in one worker
+     */
+    HttpApi(InetSocketAddress place, Metrics metrics, Cluster cluster, Results results, Path uiDirectory, long workerHeap) throws IOException {
         this.metrics = metrics;
         this.cluster = cluster;
         this.results = results;
         this.uiDirectory = uiDirectory;
+        this.workerHeap = workerHeap;
         localOnly = place.getAddress().isLoopbackAddress();
         basins.allowCoreThreadTimeOut(true);
         server = Http.serve(place, this::handle);
@@ -353,7 +358,7 @@ final class HttpApi implements AutoCloseable {
             throw new Refusal(400, "the coordinator has memory for basins of up to " + most + " reaches");
         }
         try {
-            return basins.submit(s::countPartitions).get(BASIN_SECONDS, TimeUnit.SECONDS);
+            return basins.submit(() -> s.countPartitions(workerHeap)).get(BASIN_SECONDS, TimeUnit.SECONDS);
         } catch (RejectedExecutionException | TimeoutException e) {
             throw new Refusal(503, "busy with other basins; try again later");
         } catch (InterruptedException e) {

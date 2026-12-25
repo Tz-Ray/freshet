@@ -51,6 +51,11 @@ public final class Hydrology {
         return ReachState.FIXED_BYTES + 8 * values;
     }
 
+    /** About how much memory a reach takes here and in its network: some fixed objects and its unit hydrograph. */
+    public static long sharedBytes(RiverNetwork network, int reach, double dtSeconds) {
+        return 270 + 8L * UnitHydrograph.steps(network.reach(reach).lagHours(), dtSeconds / 3600);
+    }
+
     public RiverNetwork network() {
         return network;
     }

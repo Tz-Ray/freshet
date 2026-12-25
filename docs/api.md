@@ -33,12 +33,19 @@ what `freshet reference` prints for the same scenario, or something is wrong.
 ```
 
 All fields have defaults; `{}` is a valid body and gets a generated `id`. An `id` is 1 to 64 letters, digits, dots, dashes or
-underscores, starting with a letter or digit. A partition without an owner has `"worker": null`.
+underscores, starting with a letter or digit. A `seed` lies between -9007199254740991 and 9007199254740991, the whole numbers
+that a browser does not round. A partition without an owner has `"worker": null`.
 
-A scenario that no worker could hold is refused with `400` and a hint what to change: more than 2 GiB of state in all, 256
-MiB in one checkpoint, or 500 million hydrograph values. Short steps are what makes state large, because a reach remembers
-its runoff step by step. A coordinator also has to grow the basin once to count its partitions, and refuses more than one
-reach for every 600 bytes of its own heap.
+A scenario that is too large is refused with `400` and a hint what to change. The limits are 256 MiB in one checkpoint, 500
+million hydrograph values, and the memory of one worker, because the last one left has to compute everything alone. That
+memory is an estimate: the whole basin, the state of every reach, the flow between partitions, and the checkpoints on their
+way to the database may take two thirds of the heap in `FRESHET_WORKER_HEAP_MIB`. By default that is enough for about 190,000
+reaches with the other settings above, or for 10,000 with steps of 10 seconds. Short steps are what makes state large, because
+a reach remembers its runoff step by step. Each run is looked at by itself, so several large ones at once can still be too
+much.
+
+A coordinator also has to grow the basin once to count its partitions, and refuses more than one reach for every 600 bytes of
+its own heap.
 
 ## Commands
 
@@ -59,6 +66,7 @@ reach for every 600 bytes of its own heap.
 | `FRESHET_HTTP_PORT` | Port for HTTP, default 8080 |
 | `FRESHET_ADVERTISE` | Workers: `host:port` where others reach this node. Default: own host name and listen port |
 | `FRESHET_DATA_DIR` | Coordinators: directory for the Raft log, default `./data` |
+| `FRESHET_WORKER_HEAP_MIB` | Coordinators: heap of the smallest worker, in MiB. Default 768, which is what the image gives a worker in a container with 1 GiB. Raise it, on all coordinators, when the workers have more |
 | `FRESHET_DB_URL`, `FRESHET_DB_USER`, `FRESHET_DB_PASSWORD` | PostgreSQL over JDBC. The user is `freshet` unless given. `FRESHET_DB_PASSWORD_FILE` reads the password from a file |
 | `FRESHET_UI_DIR` | Coordinators: directory of static files to serve at `/`. Default: the copy inside the jar, if any |
 

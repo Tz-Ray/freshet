@@ -39,7 +39,7 @@ class HttpApiTest {
         Metrics metrics = new Metrics();
         Storage storage = new MemoryStorage();
         cluster = new DevCluster(3, storage, metrics, new Worker.Config(100, 600, 10, 100));
-        api = new HttpApi(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), metrics, cluster, storage, null);
+        api = new HttpApi(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), metrics, cluster, storage, null, Scenario.WORKER_HEAP);
         while (call("GET", "/readyz", null).statusCode() != 200) {
             Thread.sleep(50);
         }

@@ -38,6 +38,12 @@ final class PartitionTask {
             return ring[step & ring.length - 1];
         }
 
+        /** Memory taken once this many values have been in here together. Some collectors round large arrays up to twice their size. */
+        static long bytes(int values) {
+            long ring = 8L * Math.max(64, Integer.highestOneBit(Math.max(1, values - 1)) * 2L);
+            return ring < 512 << 10 ? ring + 40 : 2 * ring;
+        }
+
         void dropBefore(int step) {
             from = Math.max(from, Math.min(step, to));
         }
@@ -57,6 +63,8 @@ final class PartitionTask {
 
     /** Steps taken with one reach before going on to the next. */
     private static final int BLOCK = 64;
+    /** About how much memory a reach takes here beyond what a checkpoint keeps of it: a row of {@link #flows} and some objects. */
+    static final long BYTES_PER_REACH = BLOCK * 8L + 90;
 
     private final String run;
     private final int partition;
@@ -140,6 +148,16 @@ final class PartitionTask {
     /** How far this partition may run ahead of what the one below has saved. One interval is enough; four keep it busy. */
     private int window() {
         return Math.multiplyExact(4, scenario.checkpointEvery());
+    }
+
+    /** Memory for a gauge between two checkpoints. */
+    static long gaugeBytes(Scenario s) {
+        return Series.bytes(Math.min(s.steps(), s.checkpointEvery()));
+    }
+
+    /** Memory for the flow between two partitions, on both sides together. */
+    static long cutBytes(Scenario s) {
+        return 2 * Series.bytes(Math.min(s.steps(), 4 * s.checkpointEvery()));
     }
 
     /** Whether this partition is waiting for the one below to save more. */

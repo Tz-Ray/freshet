@@ -150,7 +150,7 @@ class RealClusterTest {
                     return Optional.ofNullable(apis.get(name)).map(a -> URI.create("http://127.0.0.1:" + a.port()));
                 }
             };
-            apis.put(id, new HttpApi(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), metrics, seen, storage, null));
+            apis.put(id, new HttpApi(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), metrics, seen, storage, null, Scenario.WORKER_HEAP));
         }
         String leader = leader();
         int follower = apis.get(ids.stream().filter(id -> !id.equals(leader)).findFirst().orElseThrow()).port();

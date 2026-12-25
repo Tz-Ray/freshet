@@ -90,9 +90,10 @@ resource "aws_ecs_task_definition" "coordinator" {
   execution_role_arn       = aws_iam_role.execution.arn
   task_role_arn            = aws_iam_role.coordinator.arn
 
+  # The workers below have 2 GiB, and three quarters of that is heap.
   container_definitions = jsonencode([merge(local.container, {
     command     = ["coordinator"]
-    environment = [for k, v in merge(local.environment, { FRESHET_ID = each.key }) : { name = k, value = v }]
+    environment = [for k, v in merge(local.environment, { FRESHET_ID = each.key, FRESHET_WORKER_HEAP_MIB = "1536" }) : { name = k, value = v }]
     mountPoints = [{ sourceVolume = "raft", containerPath = "/data", readOnly = false }]
   })])
 

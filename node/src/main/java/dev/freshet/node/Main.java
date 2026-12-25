@@ -119,6 +119,10 @@ public final class Main {
         }
         Path data = Path.of(env("FRESHET_DATA_DIR", "./data"));
         String ui = env("FRESHET_UI_DIR", "");
+        long workerHeap = (long) number("FRESHET_WORKER_HEAP_MIB", env("FRESHET_WORKER_HEAP_MIB", "" + (Scenario.WORKER_HEAP >> 20))) << 20;
+        if (workerHeap <= 0) {
+            throw new Usage("FRESHET_WORKER_HEAP_MIB must be positive");
+        }
         Metrics metrics = new Metrics();
         metrics.watchCoordinator();
         Storage storage = storage();
@@ -146,7 +150,8 @@ public final class Main {
                 return Optional.ofNullable(members.get(name)).map(m -> URI.create("http://" + m.host + ":" + m.httpPort));
             }
         };
-        HttpApi api = new HttpApi(new InetSocketAddress(port("FRESHET_HTTP_PORT", 8080)), metrics, cluster, storage, ui.isEmpty() ? null : Path.of(ui).toAbsolutePath().normalize());
+        HttpApi api = new HttpApi(new InetSocketAddress(port("FRESHET_HTTP_PORT", 8080)), metrics, cluster, storage,
+                ui.isEmpty() ? null : Path.of(ui).toAbsolutePath().normalize(), workerHeap);
         LOG.log(Level.INFO, "{0} serves HTTP on port {1,number,#}", id, api.port());
     }
 
@@ -205,7 +210,7 @@ public final class Main {
         // Real speed would finish before anyone could look. --speed is reach-steps per second and worker, roughly.
         int pause = 50;
         DevCluster cluster = new DevCluster(workers, storage, metrics, new Worker.Config(200, turn(speed, pause), pause, 200));
-        HttpApi api = new HttpApi(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), metrics, cluster, storage, null);
+        HttpApi api = new HttpApi(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), metrics, cluster, storage, null, Scenario.WORKER_HEAP);
         System.out.println("freshet: http://localhost:" + api.port());
     }
 
