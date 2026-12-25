@@ -39,10 +39,11 @@ that a browser does not round. A partition without an owner has `"worker": null`
 A scenario that is too large is refused with `400` and a hint what to change. The limits are 256 MiB in one checkpoint, 500
 million hydrograph values, and the memory of one worker, because the last one left has to compute everything alone. That
 memory is an estimate: the whole basin, the state of every reach, the flow between partitions, and the checkpoints on their
-way to the database may take two thirds of the heap in `FRESHET_WORKER_HEAP_MIB`. By default that is enough for about 190,000
+way to the database may take two thirds of the heap in `FRESHET_WORKER_HEAP_MIB`. By default that is enough for about 180,000
 reaches with the other settings above, or for 10,000 with steps of 10 seconds. Short steps are what makes state large, because
-a reach remembers its runoff step by step. Each run is looked at by itself, so several large ones at once can still be too
-much.
+a reach remembers its runoff step by step. With thousands of partitions and a long `checkpointEvery`, most of the memory goes to
+the flow between them: up to four intervals of it on both sides of each cut, and once more in the checkpoint. Each run is looked
+at by itself, so several large ones at once can still be too much.
 
 A coordinator also has to grow the basin once to count its partitions, and refuses more than one reach for every 600 bytes of
 its own heap.

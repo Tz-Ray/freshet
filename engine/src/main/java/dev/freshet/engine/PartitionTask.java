@@ -146,8 +146,8 @@ final class PartitionTask {
     }
 
     /** How far this partition may run ahead of what the one below has saved. One interval is enough; four keep it busy. */
-    private int window() {
-        return Math.multiplyExact(4, scenario.checkpointEvery());
+    private static int window(Scenario s) {
+        return Math.multiplyExact(4, s.checkpointEvery());
     }
 
     /** Memory for a gauge between two checkpoints. */
@@ -157,19 +157,28 @@ final class PartitionTask {
 
     /** Memory for the flow between two partitions, on both sides together. */
     static long cutBytes(Scenario s) {
-        return 2 * Series.bytes(Math.min(s.steps(), 4 * s.checkpointEvery()));
+        return 2 * Series.bytes(mostUnsavedBelow(s));
+    }
+
+    /** Memory for the flow that a checkpoint takes along, because the partition below has not saved it yet. */
+    static long carryBytes(Scenario s) {
+        return 8L * mostUnsavedBelow(s);
+    }
+
+    private static int mostUnsavedBelow(Scenario s) {
+        return Math.min(s.steps(), window(s));
     }
 
     /** Whether this partition is waiting for the one below to save more. */
     boolean blockedBelow() {
-        return !finished() && drainsOnward && step - outbox.from >= window();
+        return !finished() && drainsOnward && step - outbox.from >= window(scenario);
     }
 
     /** How many steps can be taken now without passing a checkpoint. */
     private int ready() {
         int count = Math.min(scenario.steps() - step, scenario.checkpointEvery() - step % scenario.checkpointEvery());
         if (drainsOnward) {
-            count = Math.min(count, window() - (step - outbox.from));
+            count = Math.min(count, window(scenario) - (step - outbox.from));
         }
         for (Series s : inbox) {
             count = Math.min(count, s.to - step);

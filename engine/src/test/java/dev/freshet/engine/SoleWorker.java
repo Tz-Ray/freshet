@@ -36,9 +36,16 @@ final class SoleWorker {
                 }
             }
         }
+        for (int i = 0; i < 4; i++) {
+            System.gc(); // the serial collector leaves small gaps alone, except every fourth time
+        }
+        long live = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
         List<Checkpoint> largest = new ArrayList<>(List.of(waiting));
         largest.sort((a, b) -> Integer.compare(b.state().length, a.state().length));
         int digests = largest.subList(0, Math.min(Scenario.SAVED_AT_ONCE, largest.size())).parallelStream().mapToInt(c -> c.digest().length).sum();
-        System.out.println("held " + tasks.length + " partitions and " + waiting.length + " checkpoints, " + digests);
+        System.out.println("held " + tasks.length + " partitions and " + waiting.length + " checkpoints, " + digests + ", in " + (live >> 20) + " MiB");
+        if (live > Scenario.WORKER_HEAP / 3 * 2) {
+            System.exit(1); // it got through, but only because the JVM keeps some of it where new objects should go
+        }
     }
 }

@@ -77,10 +77,12 @@ public record Scenario(
                 held += Hydrology.sharedBytes(net, reach, dtSeconds) + PartitionTask.BYTES_PER_REACH;
                 held += net.reach(reach).gauge() ? PartitionTask.gaugeBytes(this) : 0;
             }
-            limit("bytes in one checkpoint", state + rows, MAX_CHECKPOINT_BYTES, "use more partitions, a longer dtSeconds or a shorter checkpointEvery");
-            held += state + (parts.downstream(p) >= 0 ? PartitionTask.cutBytes(this) : 0);
-            saved += state + rows;
-            largest = Math.max(largest, state + rows);
+            boolean drainsOnward = parts.downstream(p) >= 0;
+            long checkpoint = state + rows + (drainsOnward ? PartitionTask.carryBytes(this) : 0) + (long) parts.members(p).length * Checkpoint.Summary.BYTES;
+            limit("bytes in one checkpoint", checkpoint, MAX_CHECKPOINT_BYTES, "use more partitions, a longer dtSeconds or a shorter checkpointEvery");
+            held += state + (drainsOnward ? PartitionTask.cutBytes(this) : 0);
+            saved += checkpoint;
+            largest = Math.max(largest, checkpoint);
         }
         // Each partition can have a checkpoint waiting to be saved, and each of the few being saved is copied up to three times.
         long needed = held + saved + 3 * Math.min(saved, SAVED_AT_ONCE * largest);

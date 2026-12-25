@@ -33,6 +33,10 @@ class ScenarioTest {
         Scenario large = new Scenario(7, 20_000, 1000, 100, 10, STORM, 12, 24);
         assertThrows(IllegalArgumentException.class, large::countPartitions);
         assertTrue(large.countPartitions(2 * Scenario.WORKER_HEAP) > 1, "larger workers can take larger runs");
+        // Little state, but thousands of checkpoints that each take along the flow of 8192 steps.
+        assertThrows(IllegalArgumentException.class, SoleWorker.scenario("8896", "1000", "100000", "900", "4448", "2048")::countPartitions);
+        // Little of anything, but half a million reaches, each with a summary in the last checkpoint.
+        assertThrows(IllegalArgumentException.class, SoleWorker.scenario("505000", "1000", "10", "86400", "1000", "24")::countPartitions);
     }
 
     /**
@@ -41,7 +45,8 @@ class ScenarioTest {
      */
     @Test
     void whatIsAcceptedFitsIntoOneWorker() throws Exception {
-        for (String size : List.of("190000 1 480 900 12 24", "8500 1000 480 10 1 24", "1450 1 100000 900 12 10000", "550 1000 400000 900 150 20000")) {
+        for (String size : List.of("180000 1 480 900 12 24", "8500 1000 480 10 1 24", "1450 1 100000 900 12 10000", "500 1000 400000 900 136 20000",
+                "5700 1000 100000 900 2850 2048", "470000 1000 10 86400 1000 24")) {
             String[] args = size.split(" ");
             Scenario s = SoleWorker.scenario(args);
             s.countPartitions();

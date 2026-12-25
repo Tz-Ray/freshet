@@ -21,7 +21,10 @@ public record Checkpoint(
 
     public record Gauge(int reach, int firstStep, double[] flows) {}
 
-    public record Summary(int reach, double peakFlow, int peakStep, double flowSum, long fingerprint) {}
+    public record Summary(int reach, double peakFlow, int peakStep, double flowSum, long fingerprint) {
+        /** Memory for one, with its place in the list. */
+        static final int BYTES = 56;
+    }
 
     /** SHA-256 of everything that must be equal between two attempts at the same step. */
     public byte[] digest() {
