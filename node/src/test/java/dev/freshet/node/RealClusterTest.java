@@ -2,6 +2,7 @@ package dev.freshet.node;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -222,12 +223,18 @@ class RealClusterTest {
     }
 
     @Test
-    void aNodeThatCannotStartLeavesNoThreadBehind() {
+    void aNodeThatCannotStartLeavesNoThreadBehind() throws Exception {
         NodeHost<dev.freshet.runtime.Program> host = new NodeHost<>("broken", new LocalNetwork(metrics).connect("broken"), () -> { });
         assertThrows(IllegalStateException.class, () -> host.start(env -> {
             throw new IllegalStateException("no disk");
         }));
         assertTrue(host.isStopped());
-        assertTrue(Thread.getAllStackTraces().keySet().stream().noneMatch(t -> t.getName().equals("broken") && t.isAlive()));
+        // An executor calls itself terminated a moment before its last thread has ended.
+        for (Thread t : Thread.getAllStackTraces().keySet()) {
+            if (t.getName().equals("broken")) {
+                t.join(10_000);
+                assertFalse(t.isAlive());
+            }
+        }
     }
 }
