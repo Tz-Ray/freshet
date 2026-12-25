@@ -102,7 +102,11 @@ class RealClusterTest {
                 startWorker("w" + w, ids);
             }
             Scenario s = new Scenario(11, 3000, 100, 6000, 900, new Storm(100, 0, 0, 40, 20, 40), 12, 50);
-            coordinators.get(leader()).<Coordinator.Submitted>ask((c, a) -> c.submit("r", s, s.countPartitions(), a::complete)).get(5, TimeUnit.SECONDS);
+            int partitions = s.countPartitions(); // not on the leader's thread, which would be silent meanwhile and be replaced
+            while (coordinators.get(leader()).<Coordinator.Submitted>ask((c, a) -> c.submit("r", s, partitions, a::complete)).get(5, TimeUnit.SECONDS)
+                    != Coordinator.Submitted.ACCEPTED) {
+                Thread.sleep(50);
+            }
             Thread.sleep(3500);
             workers.get("w0").stop();
             Thread.sleep(700);
