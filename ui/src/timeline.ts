@@ -198,6 +198,7 @@ export class Timeline {
     drawGauge(data: GaugeJson | null): void {
         this.#data = data;
         this.#gauge.replaceChildren();
+        this.#gauge.setAttribute('aria-label', 'Flow through time at the selected reach. No flow so far.');
         this.#dot = null;
         this.#yAxis.replaceChildren();
         const scenario = this.#scenario;

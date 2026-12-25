@@ -118,6 +118,7 @@ function select(reach: number): void {
         const drained = formatNumber(river.drainage[reach]);
         canvas.setAttribute('aria-label', `River of ${size} reaches. Selected: reach ${river.id[reach]}, draining ${drained} square kilometres.`);
         reachInput.value = String(river.id[reach]);
+        reachInput.setCustomValidity('');
     }
     renderGaugeTitle();
     redraw();
@@ -418,7 +419,13 @@ new ResizeObserver(() => {
     redraw();
 }).observe(canvas.parentElement!);
 
-const fromHash = () => decodeURIComponent(location.hash.slice(1));
+function fromHash(): string {
+    try {
+        return decodeURIComponent(location.hash.slice(1));
+    } catch {
+        return ''; // a % that stands for nothing names no run
+    }
+}
 window.addEventListener('hashchange', () => session.select(fromHash()));
 
 applyTheme();

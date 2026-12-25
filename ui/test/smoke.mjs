@@ -110,11 +110,10 @@ async function openPage(browser, url) {
 
 const text = (id) => `(document.getElementById('${id}')?.innerText ?? '')`;
 const button = (name) => `[...document.querySelectorAll('button')].find((b) => (b.ariaLabel ?? b.innerText) === '${name}')`;
-const begin = (id, reaches = 600) => `(() => {
+const begin = (id, reaches = 600, more = {}) => `(() => {
     ${button('Start a run')}.click();
     const form = document.querySelector('#start form');
-    form.elements.id.value = '${id}';
-    form.elements.reaches.value = ${reaches};
+    for (const [name, value] of Object.entries(${JSON.stringify({ id, reaches, ...more })})) form.elements[name].value = value;
     form.requestSubmit();
 })()`;
 const killLeader = `(() => {
@@ -147,6 +146,18 @@ async function story(browser, url, mocked) {
     await evaluate(`${button('Restart worker-1')}.click()`);
     await evaluate(`${button('Run it again')}.click()`);
     await until('a second run gives the same fingerprint', `location.hash !== '#${id}' && ${text('result')}.includes('Identical to ${id}')`);
+
+    const reachField = `document.getElementById('reach-input')`;
+    await evaluate(`${reachField}.value = 99999, ${reachField}.dispatchEvent(new Event('change'))`);
+    await until('a reach that is not there is refused', `${reachField}.matches(':invalid')`);
+    await evaluate(`document.getElementById('river').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }))`);
+    if (await evaluate(`${reachField}.matches(':invalid')`)) failures.push('the field of the reach still complains after another was chosen on the map');
+
+    const label = `(document.getElementById('gauge').getAttribute('aria-label') ?? '')`;
+    await until('the graph is described', `/Peak [\\d,.]+ m³\\/s/.test(${label})`);
+    await evaluate(begin(`${id}-dry`, 200, { depthMm: 0 }));
+    await until('a run without rain completes', `location.hash === '#${id}-dry' && /Complete/.test(${text('result')})`);
+    if (!await evaluate(`${label}.includes('No flow')`)) failures.push(`without any flow the graph is described as: ${await evaluate(label)}`);
 
     const second = await evaluate(killLeader);
     await until('without a majority the page says so', `${text('link')}.includes('2 of 3 coordinators are down')`);
@@ -190,6 +201,9 @@ async function story(browser, url, mocked) {
     await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
     await until('nothing sticks out at phone width', 'innerWidth === 360 && document.documentElement.scrollWidth <= 360');
 
+    const odd = await openPage(browser, `${url}#%`);
+    await odd.until('an address with a broken name still shows the cluster', `/leader, term/.test(${text('machines')}) && !!location.hash.slice(2)`);
+
     const calm = await openPage(browser, 'about:blank');
     await calm.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await calm.send('Page.navigate', { url: `${url}#${id}` });
@@ -207,6 +221,7 @@ async function demoStory(browser, url) {
     await until('another coordinator leads', `/leader, term/.test(${text('machines')}) && !!${button(`Restart ${first}`)}`);
     await evaluate(`${button('Restart worker-1')}.click()`);
     await until('one thread alone gets the same digits', `/Complete/.test(${text('result')}) && ${text('result')}.includes('got the same digits')`);
+    if (!await evaluate(`${text('result')}.includes('The Java program prints other digits')`)) failures.push('the page does not say that its digits are not those of the Java program');
     if (!await evaluate(`/Partitions changed machines|One partition changed/.test(${text('result')})`)) failures.push('no partition moved');
     await evaluate(`${button('Run it again')}.click()`);
     await until('a second run gives the same fingerprint', `${text('result')}.includes('Identical to demo')`);
@@ -214,6 +229,9 @@ async function demoStory(browser, url) {
     await until('without a majority the page says so', `${text('link')}.includes('2 of 3 coordinators are down')`);
     await evaluate(`${button(`Restart ${second}`)}.click()`);
     await until('the cluster recovers', `/leader, term/.test(${text('machines')}) && ${text('link')} === ''`);
+    await evaluate(begin('too-many', 20_000, { partitions: 10_000 }));
+    await until('a run with more partitions than the page can hold is refused', `${text('start')}.includes('partitions must be between 1 and 200')`);
+    await evaluate(`${button('Cancel')}.click()`);
     await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
     await until('nothing sticks out at phone width', 'innerWidth === 360 && document.documentElement.scrollWidth <= 360');
 }
