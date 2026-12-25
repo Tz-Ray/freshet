@@ -48,7 +48,7 @@ comparison of two 64-bit numbers.
 
 | Check | What it covers | Result |
 |---|---|---|
-| Simulation | The production code for Raft and the engine, in a simulated world: messages are lost, repeated, delayed and reordered, writes that were not synced vanish, and nodes crash all the time, even in the middle of a disk call. A failing run can be replayed from its seed | 5,000 floods, 130,389 crashes, no wrong answer, none stuck |
+| Simulation | The production code for Raft and the engine, in a simulated world: messages are lost, repeated, delayed and reordered, writes that were not synced vanish, and nodes crash all the time, even in the middle of a disk call. A failing run can be replayed from its seed | 5,000 floods, 130,527 crashes, no wrong answer, none stuck |
 | Sabotage | The same tests against deliberately broken disks and stores, to see that they notice | Noticed |
 | Linearizability | Every client-visible history of the Raft log | 5,000 runs, 113,314 crashes, no violation |
 | Journal | Every bit of a log file flipped, one at a time, and every way to cut it short | Repaired after a crash, refused after damage |
@@ -56,8 +56,14 @@ comparison of two 64-bit numbers.
 | Real processes | `kill -9` on workers and leaders, with real sockets, files and PostgreSQL | [e2e/cluster.py](e2e/cluster.py); fingerprints equal |
 | Hydrology | Published textbook examples and closed-form solutions; water in equals water out to one part in 10<sup>9</sup> | Pass |
 
-The simulator found three ways for a run to hang that reading the code had not. Later, two careful readings found several
-that the simulator could not see, because its world was kinder than the real one. Both lists are on the
+The numbers in the rows on simulation and linearizability are those of the seeds 100000 to 104999. This runs them again:
+
+```sh
+./mvnw -pl raft,engine -am test -Dfreshet.seeds=5000 -Dfreshet.firstSeed=100000
+```
+
+The simulator found three ways for a run to hang that reading the code had not. Later, careful readings found several that
+the simulator could not see, because its world was kinder than the real one. Both lists are on the
 [protocol page](docs/protocol.md#mistakes-the-simulator-found). The proof shows that the fixes for the first three are
 necessary.
 
