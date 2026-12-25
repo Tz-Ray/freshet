@@ -65,8 +65,11 @@ public final class Linearizability {
             }
             long next = done | 1L << i;
             boolean unknown = op.ret == NEVER;
+            if (unknown && (op.kind == Kind.READ || op.kind == Kind.CAS && op.expect != state)) {
+                continue; // It would change nothing now, and nobody requires it. Trying it anyway doubles the work each time.
+            }
             boolean fits = switch (op.kind) {
-                case READ -> (unknown || op.value == state) && search(next, state);
+                case READ -> op.value == state && search(next, state);
                 case WRITE -> search(next, op.value);
                 case CAS -> {
                     boolean succeeds = state == op.expect;

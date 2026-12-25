@@ -2,10 +2,12 @@ package dev.freshet.raft;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.freshet.simkit.SimJournal;
 import dev.freshet.simkit.SimWorld;
+import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Function;
@@ -77,6 +79,14 @@ class RaftSafetyTest {
         System.out.printf("raft: broken disk caught by %d of 600 seeds, e.g. %s%n", failures.size(),
                 failures.values().stream().map(Throwable::getMessage).findFirst().map(m -> m.length() > 90 ? m.substring(0, 90) : m).orElse("-"));
         assertFalse(failures.isEmpty(), "the simulation missed a broken disk");
+    }
+
+    /** In these runs many clients never got an answer, and the check of what they saw once ran out of memory. */
+    @Test
+    void checksRunsWithManyLostAnswers() {
+        for (long seed : new long[] {4137, 4463}) {
+            assertTimeoutPreemptively(Duration.ofSeconds(30), () -> new RaftTrial(seed, w -> new SimJournal()), "seed " + seed);
+        }
     }
 
     @Test
