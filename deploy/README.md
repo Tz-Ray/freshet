@@ -61,6 +61,20 @@ PostgreSQL in the cluster and takes the password from a file that `kind-up.sh` g
 Two things to know. Network policies do nothing unless the cluster's network plugin enforces them. And do not delete a
 coordinator's pod with `--force`: Kubernetes might then start a second process on the same Raft log.
 
+**A new version** can write something to the Raft log that the one before cannot read. The version that gives clusters an id
+does. Applying a new image replaces the coordinators one after the other, and if a new one becomes leader while others are
+old, the old ones end at every start and the new one is hardly ever ready. Kubernetes waits for that before it goes on, so the
+change can hang. Stop all three first. Their volumes stay, and applying starts three again:
+
+```sh
+kubectl --namespace freshet scale statefulset/coordinator --replicas=0
+kubectl --namespace freshet wait --for=delete pod --selector app.kubernetes.io/name=coordinator --timeout=60s
+kubectl apply -k path/to/your/overlay    # with the new image
+```
+
+The same helps when the change already hangs. [Changing versions](../docs/architecture.md#changing-versions) says
+what happens to runs and workers.
+
 ## On AWS
 
 See [terraform/README.md](terraform/README.md). It has been validated, never applied.

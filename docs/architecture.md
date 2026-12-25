@@ -80,7 +80,8 @@ second must be identical to the first; a difference stops the run as *diverged* 
 
 A coordinator keeps its data directory. A log without an id gets one from the first leader that knows of ids, and the runs in it
 go on. There is no way back: an earlier version stops when it meets an id in its log. So stop all coordinators and start them
-again with the new version, instead of replacing one after the other.
+again with the new version, instead of replacing one after the other. Kubernetes does the latter unless told otherwise:
+[deploy/README.md](../deploy/README.md#on-kubernetes-with-kind) has the commands.
 
 Workers from before the id and coordinators that send it refuse each other's messages. Until the workers are new as well, no
 run can finish, and then they go on from their checkpoints.
