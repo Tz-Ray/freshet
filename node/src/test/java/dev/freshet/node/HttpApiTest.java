@@ -142,6 +142,16 @@ class HttpApiTest {
         assertEquals(405, patiently("GET", "/api/runs/long/cancel", null).statusCode());
     }
 
+    @Test
+    @Timeout(30)
+    void aRunWithoutAnIdGetsOne() throws Exception {
+        for (String body : new String[] {"{\"reaches\":20}", "{\"reaches\":20,\"id\":null}"}) {
+            HttpResponse<String> r = patiently("POST", "/api/runs", body);
+            assertEquals(202, r.statusCode(), r.body());
+            assertTrue(JSON.readTree(r.body()).get("id").asText().matches("run-[0-9a-f]{8}"), r.body());
+        }
+    }
+
     /** What a page on some other site could make a browser send. */
     @Test
     void otherSitesCannotUseIt() throws Exception {
@@ -184,6 +194,9 @@ class HttpApiTest {
         assertEquals(400, submit("{\"reaches\":\"many\"}"));
         assertEquals(400, submit("{\"rainfall\":5}"));
         assertEquals(400, submit("{\"id\":\"../etc\"}"));
+        assertEquals(400, submit("{\"id\":5}"));
+        assertEquals(400, submit("{\"id\":true}"));
+        assertEquals(400, submit("{\"seed\":9007199254740993}"));
         assertEquals(400, submit("[1"));
         assertEquals(400, submit("{\"steps\":1e99}"));
         assertEquals(413, submit("{\"id\":\"" + "x".repeat(70_000) + "\"}"));

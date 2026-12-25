@@ -127,6 +127,9 @@ class PostgresStorageTest {
                 assertArrayEquals(expected, got, from + " to " + to + " by " + stride);
             }
         }
+        for (int step = 0; step < 100; step++) {
+            assertTrue(storage.frames("frames", step, step, 4).isEmpty(), "nothing lies between step " + step + " and itself");
+        }
     }
 
     @Test

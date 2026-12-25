@@ -328,8 +328,9 @@ final class HttpApi implements AutoCloseable {
         JsonNode n = body.length == 0 ? json.createObjectNode() : json.readTree(body);
         Scenario s = ScenarioJson.read(n);
         JsonNode given = n.path("id");
-        String id = given.isMissingNode() ? "run-" + UUID.randomUUID().toString().substring(0, 8) : given.asText();
-        if (!RUN_ID.matcher(id).matches()) {
+        boolean none = given.isMissingNode() || given.isNull();
+        String id = none ? "run-" + UUID.randomUUID().toString().substring(0, 8) : given.asText();
+        if (!none && !given.isTextual() || !RUN_ID.matcher(id).matches()) {
             throw new Refusal(400, "id must be 1 to 64 letters, digits, dots, dashes or underscores");
         }
         Answer known = ask((c, answer) -> c.run(id, (sure, view) -> answer.complete(new Answer(sure, view))));

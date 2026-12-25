@@ -202,11 +202,16 @@ public final class Main {
         }
         Metrics metrics = new Metrics();
         Storage storage = new MemoryStorage();
-        // Real speed would finish before anyone could look. --speed is reach-steps per second and partition, roughly.
+        // Real speed would finish before anyone could look. --speed is reach-steps per second and worker, roughly.
         int pause = 50;
-        DevCluster cluster = new DevCluster(workers, storage, metrics, new Worker.Config(200, Math.max(1, speed * pause / 1000), pause, 200));
+        DevCluster cluster = new DevCluster(workers, storage, metrics, new Worker.Config(200, turn(speed, pause), pause, 200));
         HttpApi api = new HttpApi(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), metrics, cluster, storage, null);
         System.out.println("freshet: http://localhost:" + api.port());
+    }
+
+    /** Reach-steps between two pauses. */
+    static int turn(int speed, int pauseMillis) {
+        return Math.clamp((long) speed * pauseMillis / 1000, 1, Integer.MAX_VALUE);
     }
 
     private static void reference(String[] args) throws IOException {

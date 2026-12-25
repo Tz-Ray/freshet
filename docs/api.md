@@ -48,7 +48,7 @@ reach for every 600 bytes of its own heap.
 - `dev [--workers 4] [--port 8080] [--speed 4000]`: a whole cluster in one process, results in memory. It listens on
   localhost only. It also accepts
   `POST /api/chaos/{node}/kill` and `/restart`, so failures can be tried from the browser. The speed, in reach-steps per
-  second for each partition, is held down so that there is time to watch.
+  second for each worker, is held down so that there is time to watch.
 - `reference [scenario.json]`: computes the scenario on one thread and prints its fingerprint.
 
 | Variable | Meaning |

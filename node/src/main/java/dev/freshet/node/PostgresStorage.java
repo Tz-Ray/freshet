@@ -266,6 +266,9 @@ final class PostgresStorage implements Storage {
     public Map<Integer, double[]> frames(String run, int from, int to, int stride) {
         int count = (to - from + stride - 1) / stride;
         Map<Integer, double[]> out = new TreeMap<>();
+        if (count == 0) {
+            return out; // inside a chunk, the division below would round to one frame
+        }
         // Picks the wanted elements by position instead of unnesting them all. The inner select unpacks each array once.
         String sql = """
                 select g.reach, k as frame, a.flows[? + k * ? - g.first_step + 1]
