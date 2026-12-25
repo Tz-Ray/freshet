@@ -20,7 +20,7 @@
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <junit.version>6.1.3</junit.version>
-    <!-- Seeds per randomized cluster test. CI's nightly job raises it. -->
+    <!-- Seeds per randomized cluster test. The long simulation workflow, started by hand, raises it. -->
     <freshet.seeds>150</freshet.seeds>
     <freshet.firstSeed>1</freshet.firstSeed>
   </properties>

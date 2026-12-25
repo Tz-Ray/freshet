@@ -53,7 +53,7 @@ until_true() {
 # api METHOD PATH [FILE]: prints the first good answer. Any coordinator will do, and one of them may be dead.
 api() {
     local port status body=()
-    [[ -z ${3-} ]] || body=(--json "@$3")
+    [[ -z ${3-} ]] || body=(-H 'Content-Type: application/json' --data-binary "@$3")
     for port in "${PORTS[@]}"; do
         status=$(curl -sS --max-time 15 -X "$1" "${body[@]}" -o "$WORK/answer" -w '%{http_code}' "http://127.0.0.1:$port$2") || continue
         if [[ $status == 2?? ]]; then
