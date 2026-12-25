@@ -11,6 +11,8 @@ import java.util.Set;
 final class ScenarioJson {
     private static final Set<String> FIELDS =
             Set.of("id", "seed", "reaches", "gaugeEvery", "steps", "dtSeconds", "partitions", "checkpointEvery", "storm");
+    /** Beyond this, a program that keeps numbers as doubles, as every browser does, takes two different seeds for the same. */
+    private static final long MAX_SEED = (1L << 53) - 1;
     private static final Set<String> STORM_FIELDS = Set.of("depthMm", "centreX", "centreY", "radiusKm", "speedKmh", "headingDeg");
 
     private ScenarioJson() {}
@@ -21,7 +23,11 @@ final class ScenarioJson {
         known(s, STORM_FIELDS);
         Storm storm = new Storm(number(s, "depthMm", 110), number(s, "centreX", 0), number(s, "centreY", 0),
                 number(s, "radiusKm", 40), number(s, "speedKmh", 20), number(s, "headingDeg", 45));
-        return new Scenario(integer(n, "seed", 7), (int) integer(n, "reaches", 2000), (int) integer(n, "gaugeEvery", 1),
+        long seed = integer(n, "seed", 7);
+        if (seed < -MAX_SEED || seed > MAX_SEED) {
+            throw new IllegalArgumentException("seed must be between " + -MAX_SEED + " and " + MAX_SEED);
+        }
+        return new Scenario(seed, (int) integer(n, "reaches", 2000), (int) integer(n, "gaugeEvery", 1),
                 (int) integer(n, "steps", 480), number(n, "dtSeconds", 900), storm, (int) integer(n, "partitions", 12),
                 (int) integer(n, "checkpointEvery", 24));
     }
