@@ -82,8 +82,8 @@ A coordinator keeps its data directory. A log without an id gets one from the fi
 go on. There is no way back: an earlier version stops when it meets an id in its log. So stop all coordinators and start them
 again with the new version, instead of replacing one after the other.
 
-Workers from before the id and coordinators that send it refuse each other's messages. Until the workers are new as well, runs
-stand still, and then they go on from their checkpoints.
+Workers from before the id and coordinators that send it refuse each other's messages. Until the workers are new as well, no
+run can finish, and then they go on from their checkpoints.
 
 ## Staying responsive
 
